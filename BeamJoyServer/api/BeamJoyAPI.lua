@@ -572,9 +572,12 @@ end
 
 --- adds sections of options to BeamJoy's race start menu and race editor (again whenever BeamJoy
 --- starts again). Replaces the ones this plugin added before. Each option : {id, type = "toggle" |
---- "select" | "number" | "text", label, default, ...} ; `where` = "both" (default), "start" or
---- "editor" ; `field = true` shows its value on results and leaderboard entries. The values chosen
---- come with the race : `options[yourPlugin][optionId]` in race events and hooks
+--- "select" | "number" | "text", label, default, ...} ; `where` = "both" (default), "start",
+--- "editor" or "phase" ; `field = true` shows its value on results and leaderboard entries ;
+--- `showIf` = {option, is?, isNot?} names another option of yours and what it has to be (or must
+--- not be) for this one to be drawn at all -- a section takes one the same way, and a hidden
+--- option keeps its value. The values chosen come with the race :
+--- `options[yourPlugin][optionId]` in race events and hooks
 ---@param sections table[] {id, title, note?, options}
 function BJ.raceOptions(sections)
     assert(BJ.name, "call BeamJoyAPI.init first")

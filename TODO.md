@@ -32,20 +32,6 @@ racer is charged for damage that isn't there. Intermittent, so it needs several 
 
 Built (see CHANGELOG), not yet tried live. Newest first.
 
-- the five notes from the last session's testing (client 2794, server 2506) : the **config
-  window's opacity button** starts at 60 % on a window nobody has touched before (an existing
-  window keeps whatever it was left on), and its tooltip now says only "Window opacity" ; **T**
-  switches move / turn in every editor, shows up in the game's controls menu as that, and still
-  does nothing with nothing selected (the game itself leaves plain T free -- worth one check that
-  nothing else in your own setup answers it) ; the **race editor's filter** now follows the
-  filter you just picked rather than the one before it -- walk down all nine of them and back,
-  then search inside one, then cycle the sort, and the list should agree with what the dropdown
-  says every time ; **Ghost** at the top of the right-click menu on another player's car (staff
-  only, reads "Unghost" on a car already ghosted, and does the same thing as the player list's
-  own button) ; and a **`BJRallycross`** race with "Joker gate" left at 0 should ask nothing about
-  joker laps at all -- no rules in the editor under the gate, no "Joker lap" section in the start
-  menu -- while a race with a gate set still asks everything, with whatever the rules were last
-  set to.
 - vehicle presets after a game update (client 2793, server 2505) : the reported break. A **race**
   in "pool" mode on a preset captured on 0.39 (the bangers pool) -- picking one of its cars from
   the selector should be accepted now, where it used to say the vehicle wasn't allowed, and the

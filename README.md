@@ -1,6 +1,7 @@
 # BeamJoy-Revived
 <p align="center">
-  <img src="./assets/cover.jpg" style="width: 49%; height: auto;" />
+  <img src="./assets/poster.jpg" alt="BeamJoy - everything your BeamMP server needs"
+       style="width: 70%; height: auto;" />
 </p>
   
 <p align="center">
@@ -74,6 +75,9 @@ chases between players, Discord webhooks, a plugin API and a self-updating serve
 everything that changed.
 
 ## Features
+
+Writing a server plugin of your own? The [plugin API documentation](BeamJoyServer/api/README.md)
+is the reference for everything BeamJoy gives a BeamMP plugin to work with.
 
 - **Main window**: a rail on the right edge of the screen opens small panels (Now, Activities,
   Players, Crew, Settings, ...), or the fullscreen window with Home, Activities, Players, Leaderboards

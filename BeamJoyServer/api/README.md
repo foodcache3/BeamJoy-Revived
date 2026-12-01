@@ -1009,7 +1009,8 @@ BJ.onConfigAction(function(action, by)
 end)
 ```
 
-- Up to 8 sections, 40 options in all ; the [options](#race-options) as above.
+- Up to 8 sections, 40 options in all ; the [options](#race-options) as above, `showIf`
+  included (one option of the tab hiding another).
 - `secret = true` on a text option: its value never goes to a player's game. The tab shows
   whether one is set, and leaving it empty keeps it.
 - Saving sends `ConfigChanged` (every value but the secrets) ; values only change for options your tab has.
