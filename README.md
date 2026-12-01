@@ -4,7 +4,7 @@
 </p>
   
 <p align="center">
-This mod is a more refined version of the vanilla BeamMP (sandbox) experience. It allows for moderation and server administration in sandbox mode.<br/>
+BeamJoy Revived is the actively maintained continuation of BeamJoy, the all-in-one multiplayer framework for BeamMP: races, derbies, hunter and infected, deliveries and bus routes, drift and drag, pit stops, permissions, moderation and Discord integration, on the current BeamNG.drive release.<br/>
 Since this mod provides a sandbox experience, it should be compatible with all of your previously installed mods (with minor exceptions).
 </p>
 
@@ -41,9 +41,10 @@ Setup guides, the full chat command list and every config option are documented 
 
 ## About this fork
 
-This is an actively developed, upgraded version of BeamJoy Sandbox, updated to run on
-BeamNG.drive 0.40 and BeamMP 4.23.1. On top of the sandbox/moderation feature set below, it's
-building toward a set of racing- and gameplay-focused features.
+BeamJoy Revived picks up BeamJoy Sandbox and keeps it current: this release runs on
+BeamNG.drive 0.40 and BeamMP 4.23.1, and it tracks the current game release rather than
+carrying fallbacks for the previous one. On top of the sandbox/moderation feature set
+below, it's building toward a set of racing- and gameplay-focused features.
 
 **New in 2.1**: race events of up to 20 phases (practice, qualifying, heats, a final), five new
 start types including a five-light gantry with jump-start penalties, pit stops for circuit races,
