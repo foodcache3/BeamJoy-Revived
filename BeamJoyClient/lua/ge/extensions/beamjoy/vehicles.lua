@@ -440,6 +440,9 @@ end
 --- it, in this module and in every module hooked after it, is skipped.
 local drainSnapshotQueue
 
+--- so a pre-warm that fails is one line in the log, not four a second for the session
+local snapshotDrainFailed = false
+
 local lastShut = {}
 local function onSlowUpdate()
     -- speed and damage update process
@@ -485,14 +488,30 @@ local function onSlowUpdate()
     -- mesh alphas (see verifyOccupantMeshes)
     M.verifyOccupantMeshes()
 
-    -- LAST, deliberately : a couple of queued snapshot resolves (queueSnapshotResolve), so the
-    -- frame that actually needs one has it cached already. Nothing above depends on this having
-    -- run - it only pre-fills a cache - and it is the one piece of this tick with no deadline, so
-    -- it goes after the work that has one. (It used to be the first statement here, and when the
-    -- call turned out to be nil the whole tick died with it : speed and damage polling, the
-    -- reset-preserve flags, the engine-shut pass, all of it. Down here, the same class of failure
-    -- costs a start gate a stutter instead.)
-    drainSnapshotQueue()
+    -- LAST, and protected, deliberately : a couple of queued snapshot resolves
+    -- (queueSnapshotResolve), so the frame that actually needs one has it cached already. Nothing
+    -- above depends on this having run - it only pre-fills a cache - and it is the one piece of
+    -- this tick with no deadline, so it goes after the work that has one.
+    --
+    -- It used to be the first statement here, unprotected, and when the call turned out to be nil
+    -- the whole tick died with it four times a second : speed and damage polling, the
+    -- reset-preserve flags, the engine-shut pass, and - because BeamNG runs extension hooks
+    -- without a protected call of its own - the slow update of every module hooked after this one
+    -- too, which is nearly all of them. Being last saves this module's own tick ; the xpcall is
+    -- what keeps the throw from leaving `extensions.hook` and taking the others with it. The worst
+    -- this can now cost is the resolve it meant to do early being paid at a start gate instead.
+    --
+    -- Logged once, not swallowed, and not repeated : a throw out of here is a fault in the code
+    -- (the resolve's own failures are caught and warned about inside resolveParts), so it would
+    -- otherwise say the same thing every 250 ms for the rest of the session - which is exactly how
+    -- the nil call read in the log that reported it.
+    local ok, err = xpcall(drainSnapshotQueue, debug.traceback)
+    if not ok and not snapshotDrainFailed then
+        snapshotDrainFailed = true
+        LogError(string.format(
+            "beamjoy_vehicles: the snapshot pre-warm failed, so a restricted race's own check pays "
+            .. "for its resolve. Reported once : %s", tostring(err)))
+    end
 end
 
 local lastCollisionsMode = nil
