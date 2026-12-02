@@ -364,6 +364,32 @@ local function getConnectedByName(str)
     return found
 end
 
+--- a staff action's target, connected or not : the connected players first (getConnectedByName),
+--- then the saved records read exactly the same way, so the same part of a name finds the same
+--- person whether they are on the server right now or not.
+--- Someone the server has never seen has no record and is never found, deliberately : a group is
+--- set on an account, so a name nobody has ever joined under would be a group given to nobody. The
+--- whitelist can take a name like that because it is a list of names and nothing else ; this isn't.
+---@param str string the name, or an insensitive part of it
+---@return (BJSPlayer|BJSPlayerSaved)? target the one player meant, connected or saved
+---@return boolean connected whether that target is on the server right now
+---@return tablelib<integer, string> candidates every name it could have been, when there is no
+---single target : empty when nothing matched at all
+local function getByNameIncludingOffline(str)
+    local connected = getConnectedByName(str)
+    if #connected == 1 then return connected[1], true, Table() end
+    if #connected > 1 then
+        return nil, false, connected:map(function(p) return p.playerName end)
+    end
+    local names = Table(dao_players.findNames(str))
+    if #names ~= 1 then return nil, false, names end
+    local saved = dao_players.get(names[1])
+    -- a record that won't read (removed between the two calls, or broken JSON) is no target
+    if not saved then return nil, false, Table() end
+    saved.playerName = saved.playerName or names[1]
+    return saved, false, Table()
+end
+
 local function sendCacheUpdate()
     M.players:forEach(function(p)
         local caches = {}
@@ -1019,8 +1045,25 @@ end
 ---@param command BJChatCommand
 local function chatSetGroup(ctxt, args, command)
     if #args < 2 then return chatCommandUsage(ctxt, command) end
-    local target = resolveChatTarget(ctxt, args[1])
-    if not target then return end
+    -- connected or not, as the console's own `bj group` is : the same account, the same group,
+    -- whichever side the command was typed on. resolveChatTarget stays connected-only for every
+    -- other command here, which all act on a player who is actually in the game (kick, freeze,
+    -- teleport...) and have nothing to do to someone who isn't
+    local target, _, candidates = M.getByNameIncludingOffline(args[1])
+    if not target then
+        if #candidates > 1 then
+            services_chat.directSend(ctxt.senderID,
+                services_lang.get("chat.command.error.ambiguousTargets", ctxt.sender.lang)
+                :var({ playerList = candidates:join(", ") }),
+                services_chat.COLORS.ERROR)
+        else
+            services_chat.directSend(ctxt.senderID,
+                services_lang.get("chat.command.error.invalidTarget", ctxt.sender.lang)
+                :var({ playerName = args[1] }),
+                services_chat.COLORS.ERROR)
+        end
+        return
+    end
     if not services_groups.getGroupIndex(args[2]) then
         services_chat.directSend(ctxt.senderID,
             services_lang.get("chat.command.setgroup.groupNotFound", ctxt.sender.lang)
@@ -1222,25 +1265,31 @@ end
 ---@param printUsage fun()
 local function consoleGroup(args, printUsage)
     if not args[1] then return printUsage() end
-    local targets = M.getConnectedByName(args[1])
-    if #targets == 0 then
-        local out = "\n" .. services_lang.get("commands.bjgroup.playerNotFound")
-        out = out .. "\n" .. services_players.players:keys():join(" ")
-        print(GetConsoleColor(CONSOLE_COLORS.FOREGROUNDS.LIGHT_RED) ..
-            out .. GetConsoleColor(CONSOLE_COLORS.STYLES.RESET))
-        return
-    elseif #targets > 1 then
-        local out = "\n" .. services_lang.get("commands.bjgroup.playerAmbiguity")
-        out = out .. "\n" .. targets:map(function(p) return p.playerName end):join(" ")
+    -- connected or not, the way the whitelist already takes a name that isn't on the server
+    -- (direct request) : a group belongs to the account, not to the session. The one condition is
+    -- that the account exists at all -- they must have joined this server at least once, which is
+    -- what wrote the record the group is stored in
+    local target, _, candidates = M.getByNameIncludingOffline(args[1])
+    if not target then
+        local out
+        if #candidates > 1 then
+            out = "\n" .. services_lang.get("commands.bjgroup.playerAmbiguity") ..
+                "\n" .. candidates:join(" ")
+        else
+            out = "\n" .. services_lang.get("commands.bjgroup.playerNotFound") ..
+                "\n" .. services_players.players:keys():join(" ")
+        end
         print(GetConsoleColor(CONSOLE_COLORS.FOREGROUNDS.LIGHT_RED) ..
             out .. GetConsoleColor(CONSOLE_COLORS.STYLES.RESET))
         return
     end
-    local target = targets[1]
     if not args[2] then
         -- show player group
         local out = "\n" .. services_lang.get("commands.bjgroup.show")
-            :var({ playerName = target.playerName, group = target.group })
+            -- a saved record can have no group at all (setGroup allows for it too) ; a connected
+            -- player always has one
+            :var({ playerName = target.playerName, group = target.group or
+                services_lang.get("common.none") })
         print(GetConsoleColor(CONSOLE_COLORS.FOREGROUNDS.LIGHT_BLUE) ..
             out .. GetConsoleColor(CONSOLE_COLORS.STYLES.RESET))
         return
@@ -1287,6 +1336,7 @@ M.savePlayer = savePlayer
 M.publicView = publicView
 M.getAllPlayers = getAllPlayers
 M.getConnectedByName = getConnectedByName
+M.getByNameIncludingOffline = getByNameIncludingOffline
 M.sendCacheUpdate = sendCacheUpdate
 M.toggleFreeze = toggleFreeze
 M.toggleEngine = toggleEngine

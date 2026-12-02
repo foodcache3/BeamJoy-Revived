@@ -8,9 +8,10 @@ the live server per the usual workflow: see each entry.
 
 ## [Unreleased]
 
-Server build 2506, client build 2794. Server-side, needing a deploy and a restart : the startup
+Server build 2507, client build 2794. Server-side, needing a deploy and a restart : the startup
 entry, the swallowed-crash entry at the bottom, the server half of the stuck-vehicle entry, the
-crew-leader entry, the player-distance entry, the Update half of the vehicle preset entry, the
+crew-leader entry, the player-distance entry, the offline-group entry, the Update half of the
+vehicle preset entry, the
 plugin-options entry, and both halves of the four race entries, the jumped-start entry, the recorded-times
 entry, the staff-ghost entry and the arenas entry.
 Everything else is client-side, so BJ.zip goes out with it.
@@ -449,6 +450,28 @@ a game on the old build doesn't recognise.
   did nothing. The destination needs no snapping -- it is another car's position, so the ground
   under it is already right -- and `safeTeleport` still settles the car there. Same fix races and
   hunters already carry for their own placements.
+- **A group can be set on a player who isn't connected, from the console or in chat.** Direct
+  request : `bj whitelist add` already takes the name of someone who has never been on the server,
+  while `bj group` and `/setgroup` answered "player not found" for anyone not connected right then,
+  so promoting someone who had just logged off meant waiting for them to come back. Both look the
+  connected players up first, exactly as before, and then the player database, read the same way :
+  the name exactly, else the one name that is it in another case, else every name holding it, with
+  the same ambiguity list when more than one could be meant. Plain text, never a Lua pattern, so a
+  name with `-`, `(` or `%` in it is found like any other. Only the folder's file names are read,
+  never the records themselves.
+
+  **They must have joined this server at least once**, which is the whole condition : a group is
+  stored on the account, so a name nobody has ever played under would be a group given to nobody.
+  It is also why the whitelist can take a name BeamJoy has never seen and this can't -- a whitelist
+  is a list of names and nothing else. The not-found line says so now instead of only listing the
+  connected players.
+
+  Nothing else changes. `setGroup` itself has always read an offline record, which is why the
+  Database tab's group dropdown already worked on anyone in it ; the group hierarchy and the
+  SetGroup permission are checked exactly as they were ; and every other chat command stays
+  connected-only, since kick, freeze and teleport have nothing to do to a player who isn't there.
+  **(Server-side.)**
+
 - **A crash while handling a message from a player is no longer swallowed in silence
   (server-side).** Every message a game sends -- a race gate crossing, a pit action, a chat
   command, a settings change -- is dispatched inside a protected call, and the error that call

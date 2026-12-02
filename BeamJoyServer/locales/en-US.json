@@ -102,7 +102,7 @@
     "commands.bjsetgroup.desc": "Same as bj group",
     "commands.bjgroup.show": "Player {playerName} is in group {group}",
     "commands.bjgroup.set": "Player {playerName} is now in group {group}",
-    "commands.bjgroup.playerNotFound": "Player not found, connected players:",
+    "commands.bjgroup.playerNotFound": "Player not found. A group can only be set on someone who has joined this server at least once. Connected players:",
     "commands.bjgroup.playerAmbiguity": "Player name is ambiguous between:",
     "commands.bjgroup.groupNotFound": "Group not found, valid groups:",
     "commands.bjenv.args": "help",
