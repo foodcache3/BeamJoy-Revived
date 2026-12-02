@@ -5,7 +5,7 @@
 </p>
   
 <p align="center">
-This mod is a more refined version of the vanilla BeamMP (sandbox) experience. It allows for moderation and server administration in sandbox mode.<br/>
+BeamJoy Revived is the actively maintained continuation of BeamJoy, the all-in-one multiplayer framework for BeamMP: races, derbies, hunter and infected, deliveries and bus routes, drift and drag, pit stops, permissions, moderation and Discord integration, on the current BeamNG.drive release.<br/>
 Since this mod provides a sandbox experience, it should be compatible with all of your previously installed mods (with minor exceptions).
 </p>
 
@@ -17,6 +17,9 @@ Since this mod provides a sandbox experience, it should be compatible with all o
 ## Community
 
 <p align="center">
+  <a target="_blank" href="https://beamjoy.net">
+    <img src="https://img.shields.io/badge/Website%20%26%20Docs-beamjoy.net-FF7A1F?style=for-the-badge&logo=readthedocs&logoColor=white" alt="BeamJoy website and documentation" />
+  </a>
   <a target="_blank" href="https://discord.gg/TMsegWBY74">
     <img src="https://img.shields.io/badge/Discord-Join%20the%20server-5865F2?style=for-the-badge&logo=discord&logoColor=white" alt="Join our Discord" />
   </a>
@@ -32,34 +35,17 @@ Just like the free version, you can download the latest release [HERE](https://g
 Updates never replace server or player data.
 
 Once installed, the server keeps itself up to date: it checks GitHub for new releases, tells
-owners in game, and installs one with `/bjupdate` (`/bjupdate channel development` follows test
-builds instead).
+owners in game, and installs one with `/bjupdate` in chat or `bj update` in the server console.
 
-## Importing from BeamJoy Free
-
-If you're moving from an old BeamJoy Free (BJI) server, you don't have to rebuild your Hunter
-arenas, races or delivery points by hand: Legacy Import converts them over automatically.
-
-1. On your old BeamJoy Free server, find its data folder's own `scenarii` subfolder (inside its
-   `BeamJoyData/db/` folder).
-2. Copy that whole `scenarii` folder into **this** server's own `BeamJoyData/db/` folder, so you
-   end up with `BeamJoyData/db/scenarii/<map>_hunter.json` and/or `<map>_races.json` files.
-3. Restart this server (or make sure it's picked up the new files).
-4. In-game, open Config → Core, scroll to the **Legacy Import** section, and click the button for
-   whichever you want to import (Hunter arenas, races, delivery points). A preview lists every map found, with
-   counts and any conflicts, before anything is actually imported. Nothing happens until you
-   confirm it. The section's own ⓘ button repeats these steps in-game.
-
-Hunter arenas import **one per map** and will **overwrite** this fork's existing arena for any map
-that already has one (the preview flags this). Races are different: every convertible race is
-added as a **brand-new** race, never overwriting anything already in your list. A race whose name
-is already used is skipped instead, so importing is always safe to re-run.
+Setup guides, the full chat command list and every config option are documented at
+[beamjoy.net/docs](https://beamjoy.net/docs/).
 
 ## About this fork
 
-This is an actively developed, upgraded version of BeamJoy Sandbox, updated to run on
-BeamNG.drive 0.40 and BeamMP 4.23.1. On top of the sandbox/moderation feature set below, it's
-building toward a set of racing- and gameplay-focused features.
+BeamJoy Revived picks up BeamJoy Sandbox and keeps it current: this release runs on
+BeamNG.drive 0.40 and BeamMP 4.23.1, and it tracks the current game release rather than
+carrying fallbacks for the previous one. On top of the sandbox/moderation feature set
+below, it's building toward a set of racing- and gameplay-focused features.
 
 **New in 2.1**: race events of up to 20 phases (practice, qualifying, heats, a final), five new
 start types including a five-light gantry with jump-start penalties, pit stops for circuit races,
@@ -286,13 +272,25 @@ will move into Features as things ship.
 - Trailer delivery
 - Rideshare / taxi
 
-## Support Samael
+## Importing from BeamJoy Free
 
-<p align="center">
-  <a target="_blank" href="https://coff.ee/tontonsamael" alt="Buy me a coffee">
-    <img src="https://github.com/my-name-is-samael/BeamJoy/blob/main/assets/buymeacoffee.png?raw=" width="250" alt="Buy me a coffee" />
-  </a>
-</p>
+If you're moving from an old BeamJoy Free (BJI) server, you don't have to rebuild your Hunter
+arenas, races or delivery points by hand: Legacy Import converts them over automatically.
+
+1. On your old BeamJoy Free server, find its data folder's own `scenarii` subfolder (inside its
+   `BeamJoyData/db/` folder).
+2. Copy that whole `scenarii` folder into **this** server's own `BeamJoyData/db/` folder, so you
+   end up with `BeamJoyData/db/scenarii/<map>_hunter.json` and/or `<map>_races.json` files.
+3. Restart this server (or make sure it's picked up the new files).
+4. In-game, open Config → Core, scroll to the **Legacy Import** section, and click the button for
+   whichever you want to import (Hunter arenas, races, delivery points). A preview lists every map found, with
+   counts and any conflicts, before anything is actually imported. Nothing happens until you
+   confirm it. The section's own ⓘ button repeats these steps in-game.
+
+Hunter arenas import **one per map** and will **overwrite** this fork's existing arena for any map
+that already has one (the preview flags this). Races are different: every convertible race is
+added as a **brand-new** race, never overwriting anything already in your list. A race whose name
+is already used is skipped instead, so importing is always safe to re-run.
 
 ---
 
