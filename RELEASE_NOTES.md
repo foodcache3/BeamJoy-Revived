@@ -1,7 +1,7 @@
 # BeamJoy Sandbox — release notes
 
 - **Version:** 2.2.0
-- **Builds:** server **2507**, client **2794**
+- **Builds:** server **2507**, client **2797**
 - **Previous public release:** 2.1.1
 
 2.1.0 and 2.1.1 were one large body of new features — race phases, new start types, pits. 2.2.0 is
