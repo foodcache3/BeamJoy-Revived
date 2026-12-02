@@ -433,6 +433,13 @@ local function onVehicleDestroyed(vid)
     M.occupantMeshAlphas[vid] = nil
 end
 
+--- forward declaration : the queue's drain is defined far below (with the rest of the
+--- snapshot resolver), but onSlowUpdate right here is what calls it. Without this the call
+--- compiles as a global read, which is nil at runtime, and the error unwinds out of the
+--- whole onSlowUpdate hook - BeamNG calls extension hooks unprotected, so everything after
+--- it, in this module and in every module hooked after it, is skipped.
+local drainSnapshotQueue
+
 local lastShut = {}
 local function onSlowUpdate()
     -- a couple of queued snapshot resolves (queueSnapshotResolve), so the frame that actually
@@ -2123,7 +2130,7 @@ local function queueSnapshotResolve(model, parts, mainPartName)
 end
 
 --- drains a few of the queue per slow update (onSlowUpdate below)
-local function drainSnapshotQueue()
+function drainSnapshotQueue()
     for _ = 1, SNAPSHOTS_PER_TICK do
         local q = table.remove(snapshotQueue, 1)
         if not q then return end
