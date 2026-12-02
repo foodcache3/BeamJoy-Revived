@@ -434,18 +434,14 @@ local function onVehicleDestroyed(vid)
 end
 
 --- forward declaration : the queue's drain is defined far below (with the rest of the
---- snapshot resolver), but onSlowUpdate right here is what calls it. Without this the call
---- compiles as a global read, which is nil at runtime, and the error unwinds out of the
+--- snapshot resolver), but the end of onSlowUpdate below is what calls it. Without this the
+--- call compiles as a global read, which is nil at runtime, and the error unwinds out of the
 --- whole onSlowUpdate hook - BeamNG calls extension hooks unprotected, so everything after
 --- it, in this module and in every module hooked after it, is skipped.
 local drainSnapshotQueue
 
 local lastShut = {}
 local function onSlowUpdate()
-    -- a couple of queued snapshot resolves (queueSnapshotResolve), so the frame that actually
-    -- needs one has it cached already
-    drainSnapshotQueue()
-
     -- speed and damage update process
     M.vehicles:filter(function(v) return v.isVehicle end)
         :forEach(function(v)
@@ -488,6 +484,15 @@ local function onSlowUpdate()
     -- and the seat figures of that same car, against whatever outside this mod last wrote their
     -- mesh alphas (see verifyOccupantMeshes)
     M.verifyOccupantMeshes()
+
+    -- LAST, deliberately : a couple of queued snapshot resolves (queueSnapshotResolve), so the
+    -- frame that actually needs one has it cached already. Nothing above depends on this having
+    -- run - it only pre-fills a cache - and it is the one piece of this tick with no deadline, so
+    -- it goes after the work that has one. (It used to be the first statement here, and when the
+    -- call turned out to be nil the whole tick died with it : speed and damage polling, the
+    -- reset-preserve flags, the engine-shut pass, all of it. Down here, the same class of failure
+    -- costs a start gate a stutter instead.)
+    drainSnapshotQueue()
 end
 
 local lastCollisionsMode = nil
@@ -2129,8 +2134,17 @@ local function queueSnapshotResolve(model, parts, mainPartName)
     table.insert(snapshotQueue, { model = model, parts = parts, mainPartName = mainPartName })
 end
 
---- drains a few of the queue per slow update (onSlowUpdate below)
+--- drains a few of the queue per slow update (onSlowUpdate above)
+---
+--- An empty queue is the whole "is there anything to warm for" test, and it needs no reference to
+--- the races at all : raceFreeroam's warmRestrictions is the only thing that ever fills this, it
+--- only runs when the set of nearby freeroam start gates CHANGES, and that set is empty unless
+--- this player takes part in passive races and is free to start one (its own onSlowUpdate's
+--- `car and enabled() and (M.run or free())`). So with passive races off, or simply none nearby,
+--- nothing is ever queued and this returns on the first line - rather than asking another module
+--- about its state and duplicating a condition the producer already enforces.
 function drainSnapshotQueue()
+    if #snapshotQueue == 0 then return end
     for _ = 1, SNAPSHOTS_PER_TICK do
         local q = table.remove(snapshotQueue, 1)
         if not q then return end

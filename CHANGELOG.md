@@ -8,7 +8,7 @@ the live server per the usual workflow: see each entry.
 
 ## [Unreleased]
 
-Server build 2507, client build 2795. Server-side, needing a deploy and a restart : the startup
+Server build 2507, client build 2796. Server-side, needing a deploy and a restart : the startup
 entry, the swallowed-crash entry at the bottom, the server half of the stuck-vehicle entry, the
 crew-leader entry, the player-distance entry, the offline-group entry, the Update half of the
 vehicle preset entry, the
