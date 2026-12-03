@@ -2881,7 +2881,13 @@ local function onSessionUpdate(session)
             local forceTaskName = "ghostRaceStartForce-" .. myVeh.vid
             async.removeTask(forceTaskName)
             async.delayTask(function()
-                beamjoy_vehicles.setGhostReason(myVeh.vid, "race", false, true)
+                -- still checkGhostedBystanders=false, same as the immediate attempt above :
+                -- `force` only drops the extra buffer, never the two cars' real bounding
+                -- radii, so this cannot clear while genuinely inside another car. Dropping
+                -- the flag here did, though : two overlapping racers both reach this at the
+                -- same 2s mark, both still ghosted, so each skipped the other as a "ghosted
+                -- bystander, harmless" and both went solid superimposed.
+                beamjoy_vehicles.setGhostReason(myVeh.vid, "race", false, true, false)
             end, 2000, forceTaskName)
         end
 
@@ -3477,7 +3483,8 @@ local function updateResetPenaltyLock()
             local forceTaskName = "raceResetPenaltyGhostForce-" .. myVeh.vid
             async.removeTask(forceTaskName)
             async.delayTask(function()
-                beamjoy_vehicles.setGhostReason(myVeh.vid, "resetPenalty", false, true)
+                -- checkGhostedBystanders=false here too, see the race-start lift
+                beamjoy_vehicles.setGhostReason(myVeh.vid, "resetPenalty", false, true, false)
             end, 2000, forceTaskName)
         end
         beamjoy_communications_ui.send("BJRaceCountdown", { active = false })
@@ -3595,7 +3602,13 @@ local function updatePersonalStart(own)
             local forceTaskName = "ghostRaceStartForce-" .. myVeh.vid
             async.removeTask(forceTaskName)
             async.delayTask(function()
-                beamjoy_vehicles.setGhostReason(myVeh.vid, "race", false, true)
+                -- still checkGhostedBystanders=false, same as the immediate attempt above :
+                -- `force` only drops the extra buffer, never the two cars' real bounding
+                -- radii, so this cannot clear while genuinely inside another car. Dropping
+                -- the flag here did, though : two overlapping racers both reach this at the
+                -- same 2s mark, both still ghosted, so each skipped the other as a "ghosted
+                -- bystander, harmless" and both went solid superimposed.
+                beamjoy_vehicles.setGhostReason(myVeh.vid, "race", false, true, false)
             end, 2000, forceTaskName)
         end
     end
