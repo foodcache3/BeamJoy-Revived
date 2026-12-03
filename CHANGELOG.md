@@ -877,7 +877,7 @@ Server build 2496, client build 2785 (main got its own 2749, 2751, then 2752 for
   language actually in use, the copy made again at each load and each language change straight from
   the mod's file (which is never written to, so an update of theirs is a restart away), our two
   files taken back out of a folder the moment it stops being the language in use, and nothing
-  copied at all into a folder that already holds a real translation file — the day the mod ships
+  copied at all into a folder that already holds a real translation file, the day the mod ships
   0.40-style files, BeamJoy steps out of the way instead of holding an old copy over them. A
   community language BeamJoy has no strings for is left untouched. *(client)*
 

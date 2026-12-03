@@ -268,8 +268,8 @@ any mod, so players keep them after leaving).
   within 45°, nearly stopped) and `precisionParking.lua` grades for a parking factor
   (perfect 1.15 / good 1.10 / ok 1.05 / bad 1.0). A job's max players = its drop-off's spot
   count. West Coast USA facilities reference real parking spots in `*.sites.json`.
-- **Phase 5 — polish.** Quick-travel + GPS-to-nearest wiring, per-type legacy BJI import (most of
-  this is already done for stations/garages/bus lines — this would be the remaining activity
+- **Phase 5, polish.** Quick-travel + GPS-to-nearest wiring, per-type legacy BJI import (most of
+  this is already done for stations/garages/bus lines; this would be the remaining activity
   types).
 
 Reference source for native API research, if picking any of these up:
