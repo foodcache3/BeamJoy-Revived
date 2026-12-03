@@ -1759,13 +1759,12 @@ end
 ---being cleared is what actually brings the vehicle to fully un-ghosted (no-op if some OTHER
 ---reason is still keeping it ghosted, or if `active` is true). See applyRespawnProtection's own
 ---bounded-timeout fallback for why this exists
----@param checkGhostedBystanders boolean? passed straight through to setGhost. See its own doc
-local function setGhostReason(vid, reason, active, force, checkGhostedBystanders)
+local function setGhostReason(vid, reason, active, force)
     local mpVeh = M.vehicles[vid]
     if not mpVeh then return end
     M.ghostReasons[vid] = M.ghostReasons[vid] or {}
     M.ghostReasons[vid][reason] = active or nil
-    M.setGhost(mpVeh.veh, next(M.ghostReasons[vid]) ~= nil, force, checkGhostedBystanders)
+    M.setGhost(mpVeh.veh, next(M.ghostReasons[vid]) ~= nil, force)
 
     -- scoped to reason == "race" specifically (not respawn/zone/disabled ghosting, which can
     -- affect multiple unrelated vehicles at once and has no single "the racer" to treat
@@ -1861,6 +1860,30 @@ local function isCoupled(vid)
     return #M.getAttachedTrailers(vid) > 0
 end
 
+--- Do two cars actually intersect, or do they just have close centres ? Their own spawn
+--- bounding boxes, oriented, tested against each other with the engine's own OBB overlap (the
+--- same pair the game uses to decide a crash happened, see the installed game's
+--- freeroam/crashCamMode.lua and core/cameraModes/crash.lua).
+---
+--- setGhost below used to answer this with half-length circles alone, which is far too coarse
+--- to be the only gate : half a car length each puts two cars in NEIGHBOURING starting slots,
+--- or two side by side down a straight, inside one another as far as that test is concerned.
+--- It stays as the cheap first pass, and this decides the ones it flags.
+---@param v1 NGVehicle
+---@param v2 NGVehicle
+---@return boolean
+local function bodiesOverlap(v1, v2)
+    -- no boxes to ask about : keep the circle's own answer, which is what this used to be
+    if not v1.getSpawnWorldOOBB or not v2.getSpawnWorldOOBB or not overlapsOBB_OBB then
+        return true
+    end
+    local b1, b2 = v1:getSpawnWorldOOBB(), v2:getSpawnWorldOOBB()
+    if not b1 or not b2 then return true end
+    local c1, x1, y1, z1 = b1:getCenterHalfExtentAxes()
+    local c2, x2, y2, z2 = b2:getCenterHalfExtentAxes()
+    return overlapsOBB_OBB(c1, x1, y1, z1, c2, x2, y2, z2) == true
+end
+
 ---@param veh NGVehicle
 ---@param state boolean
 ---@param force boolean? real, confirmed bug fixed here (live report : ghosting could disable
@@ -1877,20 +1900,23 @@ end
 ---straight through it launches two solid bodies that are still literally superimposed, which is a
 ---collision explosion, not a minor bump. Same underlying mechanism, very different odds of actually
 ---triggering it, which is why this only ever showed up as a race problem in practice. Fixed once,
----for both : `force` now only ever skips the extra CONFIGURABLE buffer above the two vehicles' own
----real bounding radii. Literal radius-to-radius contact still blocks un-ghosting unconditionally,
+---for both : `force` now only ever skips the extra CONFIGURABLE buffer above the two vehicles'
+---own bodies. A real body overlap (bodiesOverlap above) still blocks un-ghosting unconditionally,
 ---so this can never launch two vehicles that are still genuinely inside each other, only skip past
 ---an overly generous EXTRA safety margin once the caller's own timeout says it's waited long enough.
----@param checkGhostedBystanders boolean? default true : a bystander vehicle that's currently
----ghosted itself is normally skipped by the overlap check below (a ghost-ghost overlap can't
----collide, so it's harmless to ignore). Pass false to check real distance against EVERY nearby
----vehicle regardless of its own ghost flag. Needed specifically for the race-start un-ghost (see
----raceRunner.lua's RACE transition) : every participant transitions to solid together, so each
----client's own locally-known ghost flag for a fellow racer can be a few ms stale (their own
----un-ghost sync hasn't arrived yet). Both sides could otherwise perceive each other as "still
----ghosted, safe to ignore" and clear simultaneously while actually overlapping.
-local function setGhost(veh, state, force, checkGhostedBystanders)
-    if checkGhostedBystanders == nil then checkGhostedBystanders = true end
+--- The overlap check below counts a bystander that is itself ghosted, which it used to skip on
+--- the grounds that a ghost-ghost overlap cannot collide. It cannot, but both sides are usually
+--- trying to un-ghost at the same moment, so skipping each other is how two cars inside each
+--- other BOTH go solid. A race start is the plain case : the whole grid lifts together, each
+--- client's flag for a fellow racer can be milliseconds stale, and two stacked starting slots
+--- made it happen every time (direct report, twice). It was a per-call opt-out before, which
+--- every activity's own lift passed, and that was not enough : the reason is deleted from
+--- ghostReasons before setGhost runs, so the very next ordinary pass over the vehicle (the
+--- "nonRacer"/"zone"/"collisionsDisabled" reasons re-applied in onSlowUpdate above, four times
+--- a second) recomputed the same false and performed the un-ghost itself, with the leniency
+--- back on. That is what dropped the grid ghost under a second after the green light. So it is
+--- not optional any more : no path can un-ghost a car that is inside another one.
+local function setGhost(veh, state, force)
     if (veh.ghost == "1") == state then return end
     local mpVeh = M.vehicles[veh:getID()]
     local processName = "ghostRecover-" .. tostring(veh:getID())
@@ -1919,14 +1945,18 @@ local function setGhost(veh, state, force, checkGhostedBystanders)
             ((beamjoy_config.data.Freeroam and beamjoy_config.data.Freeroam.RespawnGhostDistance) or 0)
         if M.vehicles:any(function(v)
                 if v.vid == veh:getID() then return false end
-                if checkGhostedBystanders and v.veh.ghost == "1" then return false end
                 local p2 = M.getVehiclePositionRotation(v.veh)
                 local r2 = v.veh:getInitialLength() / 2
-                return p1:distance(p2) < r1 + r2 + distanceBuffer
+                -- cheap first pass : centres too far apart for any part of either car to reach
+                if p1:distance(p2) >= r1 + r2 + distanceBuffer then return false end
+                -- a configured margin blocks on the circles alone, which is what it is for
+                if distanceBuffer > 0 then return true end
+                -- otherwise only a real overlap blocks, never mere proximity
+                return bodiesOverlap(veh, v.veh)
             end) then
             async.removeTask(processName)
             M.ghostRecoverForce[veh:getID()] = force or nil
-            async.delayTask(function() setGhost(veh, false, force, checkGhostedBystanders) end, 200, processName)
+            async.delayTask(function() setGhost(veh, false, force) end, 200, processName)
             return
         end
     end

@@ -1063,7 +1063,7 @@ local function onSessionUpdate(session)
             -- same distance-safe release + bounded force-fallback as hunterRunner.lua's own
             -- HUNT-start release, for the same "everyone on a role releases together, stale ghost
             -- flags" reasoning
-            beamjoy_vehicles.setGhostReason(vid, "infected", false, false, false)
+            beamjoy_vehicles.setGhostReason(vid, "infected", false)
             local forceTaskName = "ghostInfectedStartForce-" .. vid
             async.removeTask(forceTaskName)
             async.delayTask(function()

@@ -1116,14 +1116,14 @@ local function onSessionUpdate(session)
             M.countdownDisplayOnly = false
             local vid = currVeh and currVeh.vid or (myVeh and myVeh.vid)
             if not vid then return end
-            -- checkGhostedBystanders=false + a bounded force-fallback, mirroring raceRunner.lua's
+            -- a bounded force-fallback, mirroring raceRunner.lua's
             -- own fix for the "everyone releases together, stale ghost flags" race condition.
             -- Everyone on the same role shares the same start delay and can release within the
             -- same frame, so each client's locally-known ghost flag for the others can be a few ms
             -- stale. Checking real distance regardless of a bystander's reported ghost state
             -- closes that window, and the 2s force-fallback guarantees nobody's stuck ghosted
             -- forever in a genuinely tight spawn cluster.
-            beamjoy_vehicles.setGhostReason(vid, "hunter", false, false, false)
+            beamjoy_vehicles.setGhostReason(vid, "hunter", false)
             local forceTaskName = "ghostHunterStartForce-" .. vid
             async.removeTask(forceTaskName)
             async.delayTask(function()
@@ -1549,7 +1549,7 @@ local function onBJVehicleInstantiated(vid)
         M.myVehicleVid = vid
         beamjoy_vehicles.setGhostReason(vid, "hunter", true)
         beamjoy_vehicles.setGhostReason(vid, "respawn", false)
-        beamjoy_vehicles.setGhostReason(vid, "hunter", false, false, false)
+        beamjoy_vehicles.setGhostReason(vid, "hunter", false)
         local forceTaskName = "ghostHunterSwapForce-" .. vid
         async.removeTask(forceTaskName)
         async.delayTask(function()
@@ -1718,11 +1718,11 @@ local function updateHunterResetLock()
         local myVeh = beamjoy_vehicles.getCurrentOwn()
         if myVeh then
             beamjoy_vehicles.setFreeze(myVeh.vid, false)
-            -- per direct request: same checkGhostedBystanders=false + bounded force-fallback
+            -- per direct request: same bounded force-fallback
             -- treatment as the HUNT-start release. A hunter coming off their own penalty lock
             -- alone isn't the "everyone releases simultaneously" scenario that check exists for,
             -- but it's harmless and consistent to apply the same safety margin regardless
-            beamjoy_vehicles.setGhostReason(myVeh.vid, "hunter", false, false, false)
+            beamjoy_vehicles.setGhostReason(myVeh.vid, "hunter", false)
             local forceTaskName = "ghostHunterPenaltyForce-" .. myVeh.vid
             async.removeTask(forceTaskName)
             async.delayTask(function()

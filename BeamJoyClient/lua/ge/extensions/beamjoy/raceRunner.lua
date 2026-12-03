@@ -2858,17 +2858,13 @@ local function onSessionUpdate(session)
         -- run (cleared on leave/session-removed instead). See the COUNTDOWN transition's own
         -- comment for the full reasoning
         --
-        -- checkGhostedBystanders=false, per direct report ("possible to get stuck in someone's
-        -- car right after the start") : the generic distance/contact safety check (setGhost's own,
-        -- shared by every ghost reason) normally skips a bystander that's currently ghosted itself,
-        -- safe in general, since a ghost-ghost overlap can't collide. But every participant
-        -- transitions to solid together at this exact moment, and each client's own locally-known
-        -- ghost flag for a fellow racer can be a few ms stale (their own un-ghost hasn't synced
-        -- back yet). Both sides can end up perceiving each other as "still ghosted, safe to
-        -- ignore" and clear simultaneously while actually overlapping. Checking real distance
-        -- regardless of the bystander's own reported ghost state closes that window. Bounded by a
-        -- short force-fallback (same pattern as the respawn-timeout fix) so a genuinely tight grid
-        -- can't leave someone stuck ghosted indefinitely waiting for a clearance that never comes.
+        -- Reported twice ("possible to get stuck in someone's car right after the start", then
+        -- again with two starting slots deliberately stacked) : a grid overlap could go solid
+        -- anyway. Nothing race-specific about the cause or the fix in the end, both are in
+        -- setGhost - no un-ghost from any path can clear while two bodies really intersect.
+        -- The bounded force-fallback below stays : it drops the configurable extra margin
+        -- (Freeroam.RespawnGhostDistance) so a tight grid can't sit ghosted waiting on a
+        -- clearance that never comes. A real overlap still holds it, margin or no margin.
         local myVeh = beamjoy_vehicles.getCurrentOwn()
         -- seeded here (not left to onBJVehicleInstantiated's own bootstrap) because this vehicle
         -- was already spawned back at GRID/ready-up, well before RACE begins. There's no fresh
@@ -2877,17 +2873,11 @@ local function onSessionUpdate(session)
         -- the car they race with, should they drop out and rejoin (see REJOIN_CAR_FILE)
         saveRejoinCar(session.id)
         if myVeh and #session.participants > 1 and not personalLater then
-            beamjoy_vehicles.setGhostReason(myVeh.vid, "race", false, false, false)
+            beamjoy_vehicles.setGhostReason(myVeh.vid, "race", false)
             local forceTaskName = "ghostRaceStartForce-" .. myVeh.vid
             async.removeTask(forceTaskName)
             async.delayTask(function()
-                -- still checkGhostedBystanders=false, same as the immediate attempt above :
-                -- `force` only drops the extra buffer, never the two cars' real bounding
-                -- radii, so this cannot clear while genuinely inside another car. Dropping
-                -- the flag here did, though : two overlapping racers both reach this at the
-                -- same 2s mark, both still ghosted, so each skipped the other as a "ghosted
-                -- bystander, harmless" and both went solid superimposed.
-                beamjoy_vehicles.setGhostReason(myVeh.vid, "race", false, true, false)
+                beamjoy_vehicles.setGhostReason(myVeh.vid, "race", false, true)
             end, 2000, forceTaskName)
         end
 
@@ -3479,12 +3469,11 @@ local function updateResetPenaltyLock()
             -- same immediate-attempt + bounded-forced-fallback release Hunter's own penalty lock
             -- uses : try the distance-safe clear first, force it after a short grace period so a
             -- crowded spot can't leave this vehicle ghosted indefinitely
-            beamjoy_vehicles.setGhostReason(myVeh.vid, "resetPenalty", false, false, false)
+            beamjoy_vehicles.setGhostReason(myVeh.vid, "resetPenalty", false)
             local forceTaskName = "raceResetPenaltyGhostForce-" .. myVeh.vid
             async.removeTask(forceTaskName)
             async.delayTask(function()
-                -- checkGhostedBystanders=false here too, see the race-start lift
-                beamjoy_vehicles.setGhostReason(myVeh.vid, "resetPenalty", false, true, false)
+                beamjoy_vehicles.setGhostReason(myVeh.vid, "resetPenalty", false, true)
             end, 2000, forceTaskName)
         end
         beamjoy_communications_ui.send("BJRaceCountdown", { active = false })
@@ -3598,17 +3587,11 @@ local function updatePersonalStart(own)
         beamjoy_vehicles.setFreeze(myVeh.vid, false)
         -- the same careful lift as the green light's (see the RACE transition)
         if #session.participants > 1 then
-            beamjoy_vehicles.setGhostReason(myVeh.vid, "race", false, false, false)
+            beamjoy_vehicles.setGhostReason(myVeh.vid, "race", false)
             local forceTaskName = "ghostRaceStartForce-" .. myVeh.vid
             async.removeTask(forceTaskName)
             async.delayTask(function()
-                -- still checkGhostedBystanders=false, same as the immediate attempt above :
-                -- `force` only drops the extra buffer, never the two cars' real bounding
-                -- radii, so this cannot clear while genuinely inside another car. Dropping
-                -- the flag here did, though : two overlapping racers both reach this at the
-                -- same 2s mark, both still ghosted, so each skipped the other as a "ghosted
-                -- bystander, harmless" and both went solid superimposed.
-                beamjoy_vehicles.setGhostReason(myVeh.vid, "race", false, true, false)
+                beamjoy_vehicles.setGhostReason(myVeh.vid, "race", false, true)
             end, 2000, forceTaskName)
         end
     end

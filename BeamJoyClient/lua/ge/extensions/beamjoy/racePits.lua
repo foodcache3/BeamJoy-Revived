@@ -277,7 +277,7 @@ local function setGhost(vid, on)
     if on then
         beamjoy_vehicles.setGhostReason(vid, "racePit", true)
     else
-        beamjoy_vehicles.setGhostReason(vid, "racePit", false, false, false)
+        beamjoy_vehicles.setGhostReason(vid, "racePit", false)
         async.delayTask(function()
             beamjoy_vehicles.setGhostReason(vid, "racePit", false, true)
         end, 3000, task)
