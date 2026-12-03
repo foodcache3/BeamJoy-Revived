@@ -1,12 +1,11 @@
 # BeamJoy Sandbox, release notes
 
 - **Version:** 2.2.0
-- **Builds:** server **2507**, client **2799**
+- **Builds:** server **2508**, client **2800**
 - **Previous public release:** 2.1.1
 
-2.1.0 and 2.1.1 were one large body of new features: race phases, new start types, pits. 2.2.0 is
-mostly fixes, nearly all of them reported from live servers. The three biggest are a lost lap, a
-lost car and six seconds of startup. The new features are smaller: several hunter and infected
+2.2.0 is mostly fixes, nearly all of them reported from live servers. The three biggest are a lost
+lap, a lost car and six seconds of startup. The new features are smaller: several hunter and infected
 arenas per map, a searchable race list, a ghost button, and a way to keep a race's times when you
 edit it.
 
@@ -14,45 +13,36 @@ edit it.
 
 ## Updating
 
-This release changes **both the server and the client**, and does not work half-updated. Eight
-entries below have a server half and a client half designed together. Against an old build on the
-other side: races keep sending splits the new server no longer repeats, wait ten seconds for an
-answer that now comes at once, count a checkpoint crossed before the green light as nothing, the
-new "Save, keep times" button quietly doesn't keep them, ghosting a car does nothing, and Hunter
-and Infected look unavailable on every map.
-
-The one exception is the plugin API's `showIf`. If either side is old, every option is drawn as
-before.
+This release changes **both the server and the client**.
 
 ### Automatic, from in game
 
-BeamJoy checks GitHub for a new version every 6 hours and tells the server's owners in game.
+BeamJoy checks this project's GitHub for a new version by itself, every 6 hours, and tells the
+server's owners in game when it finds one.
 
-1. An owner types **`/bjupdate`** in chat, or **`bj update`** in the console. `/bjupdate check`
-   only looks, without installing.
-2. **Restart the BeamMP server** when it reports the install finished.
+1. An owner types **`/bjupdate`** in chat, or **`bj update`** in the server console.
+2. **Restart the BeamMP server** once it reports the install finished.
 
 It replaces `Resources/Server/BeamJoyServer`, `Resources/Server/BeamJoyServerHooks` and
-`Resources/Client/BJ.zip`, moving the old ones to `BeamJoyData/update/backup-...`. If any can't be
-moved, everything goes back as it was. **`BeamJoyData` (races, players, settings, leaderboards) is
-never touched.**
+`Resources/Client/BJ.zip`, moving the previous ones to `BeamJoyData/update/backup-...`; if any of
+them can't be moved, everything goes back as it was. **`BeamJoyData` (races, players, settings and
+leaderboards) is never touched.**
 
-- Players install nothing. Their game downloads the server's `BJ.zip` on their next join. They
-  should clear their cache first, and each needs to **restart BeamNG once** for this release's
-  client strings.
-- Updates come from GitHub releases. `bj update channel development` follows the development branch
-  instead; `bj update channel` says which is in use.
-- Needs `curl` (built into Windows 10 1803 and later), plus `unzip` and `zip` on Linux. A missing
-  tool is reported to whoever asked, with how to install it.
+- **Players should clear their cache before rejoining.**
+- Updates come from GitHub releases directly by default. `bj update channel development` follows the
+  development branch instead, and `bj update channel` says which is in use.
+- Auto-install needs `curl`, built into Windows 10 1803 and later, and on Linux `unzip` and `zip`. A missing
+  tool is reported to whoever asked for the update, with how to install it.
 
 ### Manual
 
 1. **Server:** replace `Resources/Server/BeamJoyServer` and `Resources/Server/BeamJoyServerHooks`,
-   and put the new `BJ.zip` in `Resources/Client`. That is the copy players download, so a stale
-   one leaves the whole server on the old client.
+   and put the new `BJ.zip` in `Resources/Client`. That is the copy players download in multiplayer,
+   so a stale one there leaves the whole server on the old client.
 2. **Restart the BeamMP server.**
-3. **Singleplayer or client testing:** `BJ.zip` into your own BeamNG mods folder.
-4. **Restart BeamNG once.**
+3. **Singleplayer, or testing a client build:** `BJ.zip` into your own BeamNG mods folder.
+4. **Restart BeamNG once.** Translations are read at load, and this release changes the file they
+   live in.
 
 ### What happens to your data
 

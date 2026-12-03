@@ -6,9 +6,9 @@ session memory, then kept up to date as work continued. Format loosely follows
 [Keep a Changelog](https://keepachangelog.com/). Server-side entries need separate deployment to
 the live server per the usual workflow: see each entry.
 
-## [Unreleased]
+## [2.2.0] - 2026-12-03
 
-Server build 2507, client build 2799. Server-side, needing a deploy and a restart : the startup
+Server build 2508, client build 2800. Server-side, needing a deploy and a restart : the startup
 entry, the swallowed-crash entry at the bottom, the server half of the stuck-vehicle entry, the
 crew-leader entry, the player-distance entry, the offline-group entry, the Update half of the
 vehicle preset entry, the
