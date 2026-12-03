@@ -1,7 +1,7 @@
 # BeamJoy Sandbox, release notes
 
 - **Version:** 2.2.0
-- **Builds:** server **2507**, client **2797**
+- **Builds:** server **2507**, client **2799**
 - **Previous public release:** 2.1.1
 
 2.1.0 and 2.1.1 were one large body of new features: race phases, new start types, pits. 2.2.0 is
@@ -230,6 +230,18 @@ File migration is automatic, see **What happens to your data**.
   succeed. It now reads the game's own coupled-vehicle adjacency, written from both ends. A second
   fault in the same place, where a forced clear was replaced by an unforced one on the next tick, is
   fixed with it.
+
+- **A ghosted car could turn solid while it was still inside another car.** Reported at a race
+  start, and every time on a grid with two slots deliberately stacked: the ghosts dropped under a
+  second after the green light with the cars superimposed. The check that holds a ghost until the
+  way is clear ignored any car nearby that was itself ghosted, on the grounds that two ghosts
+  cannot collide. They cannot, but both cars lift at the same moment, so each treating the other
+  as harmless is how both end up solid. It now measures every car nearby whatever its state, and
+  it measures better: half a car length from each centre calls two cars in neighbouring grid slots
+  overlapping when they are a clear five metres apart, so what that first pass flags now goes to
+  the game's own bounding-box overlap, the test it uses to decide a crash happened. This covers
+  every kind of ghost, not only a race one: respawn protection, safe zones, pit lanes, a staff
+  ghost and the arena games. A car on a hitch is still exempt, as above.
 
 ---
 
