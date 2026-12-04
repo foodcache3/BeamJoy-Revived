@@ -227,6 +227,7 @@
     "plugin.usage": "Usage, in the server console : bj plugin list (what can be installed), bj plugin install <id> (installs it). The ids are the ones on beamjoy.net/plugins",
     "plugin.busy": "A BeamJoy update or plugin install is already running, wait for it to finish",
     "plugin.listTitle": "BeamJoy plugins :",
+    "plugin.listFetchFailed": "The list on beamjoy.net could not be read, so only the plugins shipped with BeamJoy are shown. Check the server machine can reach beamjoy.net, then try again",
     "plugin.listEntry": "- {id} : {name}, by {author} [{status}]",
     "plugin.status.installed": "installed{version}",
     "plugin.status.builtin": "ships with BeamJoy",

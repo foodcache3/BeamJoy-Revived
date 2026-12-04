@@ -85,23 +85,127 @@ local function installedFolder(folder)
 end
 M.installedFolder = installedFolder
 
+-- THE LIST ON BEAMJOY.NET ---------------------------------------------------------------------
+
+--- reads what beamjoy.net/plugins.json answered. Anything but a version 1 list is refused whole
+--- (a Cloudflare error page, a redirect, a newer format this BeamJoy doesn't know) ; a single
+--- entry that doesn't check out is skipped, so one bad line doesn't hide the rest
+---@param data any already parsed : a table, or whatever the json reader made of the answer
+---@return {id: string, name: string, author: string, repo: string?}[]?
+local function parseList(data)
+    if type(data) ~= "table" or data.version ~= 1 or type(data.plugins) ~= "table" then
+        return nil
+    end
+    local out, seen = {}, {}
+    for _, entry in ipairs(data.plugins) do
+        if type(entry) == "table" then
+            local id = type(entry.id) == "string" and entry.id:match("^[%w%-]+$") or nil
+            local name = type(entry.name) == "string" and #entry.name > 0 and entry.name or nil
+            local author = type(entry.author) == "string" and #entry.author > 0 and entry.author or nil
+            -- a repository is owner/repo and nothing else : a download URL is built from it, so
+            -- nothing a shell would read may get in
+            local repo = nil
+            local repoOk = entry.repo == nil
+            if type(entry.repo) == "string" then
+                repo = entry.repo:match("^[%w%-]+/[%w%.%-_]+$")
+                repoOk = repo ~= nil
+            end
+            local key = id and normalizeId(id)
+            if id and name and author and repoOk and not seen[key] then
+                seen[key] = true
+                out[#out + 1] = { id = id, name = name, author = author, repo = repo }
+            end
+        end
+    end
+    return out
+end
+M.parseList = parseList
+
+--- fetches the list ; `onDone` gets nil if anything went wrong (the built-ins still work)
+---@param onDone fun(entries: {id: string, name: string, author: string, repo: string?}[]?)
+local function fetchList(onDone)
+    local curl = "curl -s -L --fail --max-time 30 -H " ..
+        services_jobs.q("User-Agent: BeamJoy-Server") .. " -o list.json " ..
+        services_jobs.q(M.LIST_URL)
+    services_jobs.run({ dir = "plugins", timeout = services_jobs.SHORT_TIMEOUT, windows = {
+        "if exist list.json del /q list.json",
+        curl,
+        "if errorlevel 1 (echo download> job.done) else (echo ok> job.done)",
+    }, sh = {
+        "rm -f list.json",
+        "if " .. curl .. "; then echo ok > job.done; else echo download > job.done; fi",
+    }, onDone = function(status)
+        if status ~= "ok" then return onDone(nil) end
+        local file = io.open(services_jobs.workDir("plugins") .. "/list.json", "r")
+        local raw = file and file:read("*a")
+        if file then file:close() end
+        local ok, data = false, nil
+        if type(raw) == "string" and #raw > 0 then ok, data = pcall(utils_json.parse, raw) end
+        onDone(ok and parseList(data) or nil)
+    end })
+end
+M.fetchList = fetchList
+
+---@param entries table?
+---@param key string a normalized id
+---@return table?
+local function findEntry(entries, key)
+    for _, e in ipairs(entries or {}) do
+        if normalizeId(e.id) == key then return e end
+    end
+    return nil
+end
+
 -- LIST ----------------------------------------------------------------------------------------
 
---- one line per plugin : what to type, who wrote it, and whether it's there already
-local function list()
+---@param id string
+---@param name string
+---@param author string
+---@param status string
+---@return string
+local function entryLine(id, name, author, status)
+    return services_lang.get("plugin.listEntry"):var({
+        id = id, name = name, author = author, status = status,
+    })
+end
+
+---@param version string?
+---@return string
+local function installedStatus(version)
+    return services_lang.get("plugin.status.installed"):var({
+        version = version and (" " .. version) or "",
+    })
+end
+
+--- one line per plugin : what to type, who wrote it, and whether it's there already. The built-ins
+--- come first and always ; the fetched entries give them their proper names when the fetch worked
+---@param entries table?
+local function printList(entries)
     local out = "\n" .. services_lang.get("plugin.listTitle")
+    local shown = {}
     for _, b in ipairs(builtins()) do
-        local status = installedFolder(b.folder) and
-            services_lang.get("plugin.status.installed"):var({ version = "" }) or
-            services_lang.get("plugin.status.builtin")
-        out = out .. "\n" .. services_lang.get("plugin.listEntry"):var({
-            id = b.id,
-            name = b.folder,
-            author = "BeamJoy",
-            status = status,
-        })
+        local key = normalizeId(b.id)
+        shown[key] = true
+        local e = findEntry(entries, key)
+        out = out .. "\n" .. entryLine(e and e.id or b.id, e and e.name or b.folder,
+            e and e.author or "BeamJoy",
+            installedFolder(b.folder) and installedStatus() or
+            services_lang.get("plugin.status.builtin"))
+    end
+    for _, e in ipairs(entries or {}) do
+        if not shown[normalizeId(e.id)] then
+            out = out .. "\n" .. entryLine(e.id, e.name, e.author,
+                services_lang.get("plugin.status.available"))
+        end
+    end
+    if not entries then
+        out = out .. "\n" .. services_lang.get("plugin.listFetchFailed")
     end
     print(out)
+end
+
+local function list()
+    fetchList(printList)
 end
 
 -- COMMAND -------------------------------------------------------------------------------------
@@ -109,11 +213,12 @@ end
 ---@param args string[]
 local function command(args)
     local arg = args[1] and args[1]:lower()
+    if arg ~= "list" and arg ~= "install" then
+        return reply("plugin.usage", nil, true)
+    end
+    if services_jobs.busy() then return reply("plugin.busy", nil, true) end
     if arg == "list" then
         list()
-    elseif arg == "install" then
-        if services_jobs.busy() then return reply("plugin.busy", nil, true) end
-        reply("plugin.usage", nil, true)
     else
         reply("plugin.usage", nil, true)
     end
