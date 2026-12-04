@@ -16,8 +16,10 @@
 local M = {
     dependencies = { "services_jobs", "services_lang", "services_consoleCommands" },
 
-    --- where the list lives
-    LIST_URL = "https://beamjoy.net/plugins.json",
+    --- where the list lives. TEMPORARY : the plugins page isn't on beamjoy.net yet (both
+    --- /plugins/ and /plugins.json answer 404 there), so this points at the Cloudflare worker
+    --- serving it meanwhile. Put "https://beamjoy.net/plugins.json" back once the site ships
+    LIST_URL = "https://plugins-beamjoy-site.beamjoy-site.workers.dev/plugins.json",
     --- the example plugins shipped inside BeamJoy, relative to this plugin's folder
     EXAMPLE_DIR = "/api/example",
     --- folders in Resources/Server a plugin may never be installed over
@@ -420,7 +422,7 @@ local function printList(entries)
         end
     end
     if not entries then
-        out = out .. "\n" .. services_lang.get("plugin.listFetchFailed")
+        out = out .. "\n" .. services_lang.get("plugin.listFetchFailed"):var({ url = M.LIST_URL })
     end
     print(out)
 end
@@ -602,7 +604,9 @@ local function install(id)
     local missing = missingTools()
     if #missing > 0 then return reportMissingTools(missing) end
     fetchList(function(entries)
-        if not entries then return reply("plugin.listFetchFailed", nil, true) end
+        if not entries then
+            return reply("plugin.listFetchFailed", { url = M.LIST_URL }, true)
+        end
         local e = findEntry(entries, key)
         if not e then return reply("plugin.unknown", { id = tostring(id) }, true) end
         if not e.repo then return reply("plugin.noRelease", { name = e.name }, true) end

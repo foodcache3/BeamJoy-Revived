@@ -1109,7 +1109,8 @@ bj plugin list              what can be installed, and what is installed already
 bj plugin install <id>      installs it, then the server needs a restart
 ```
 
-The ids come from [beamjoy.net/plugins](https://beamjoy.net/plugins/). To get yours on that list,
+The ids come from [beamjoy.net/plugins](https://beamjoy.net/plugins/), which is not live yet: until
+it is, BeamJoy reads the same list from the Cloudflare worker serving the site. To get yours on it,
 open a pull request against the site with your plugin's entry: a name, an author, a description, a
 category and your repository. BeamJoy only ever downloads from the repository the list names, over
 `https://`.

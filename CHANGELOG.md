@@ -14,7 +14,8 @@ Server build 2509. Server-side, needing a deploy and a restart.
 
 - A console command that installs server plugins: `bj plugin list` shows what can be installed
   and what is installed already, `bj plugin install <id>` installs one. The ids come from
-  beamjoy.net/plugins. The seven example plugins that ship inside BeamJoy are copied out of
+  beamjoy.net/plugins, read for now from the Cloudflare worker serving that site, since the
+  page is not live yet. The seven example plugins that ship inside BeamJoy are copied out of
   `api/example/` with no network at all; anything else is taken from the first zip on its
   repository's latest GitHub release. The copy that was there is kept in
   `BeamJoyData/plugins/`, and if any part of the swap fails nothing changes. Console only: a
