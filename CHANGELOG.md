@@ -8,7 +8,7 @@ the live server per the usual workflow: see each entry.
 
 ## [Unreleased]
 
-Server build 2509. Server-side, needing a deploy and a restart.
+Server build 2510. Server-side, needing a deploy and a restart.
 
 ### Added
 
@@ -17,7 +17,10 @@ Server build 2509. Server-side, needing a deploy and a restart.
   beamjoy.net/plugins, read for now from the Cloudflare worker serving that site, since the
   page is not live yet. The seven example plugins that ship inside BeamJoy are copied out of
   `api/example/` with no network at all; anything else is taken from the first zip on its
-  repository's latest GitHub release. The copy that was there is kept in
+  repository's latest GitHub release, which may be a whole server distribution with the
+  plugin under `Resources/Server/`: everything beside `Resources/` is left alone, and the
+  plugin's folder may name its entry point whatever it likes rather than `main.lua`. The copy
+  that was there is kept in
   `BeamJoyData/plugins/`, and if any part of the swap fails nothing changes. Console only: a
   server plugin runs with the server's full rights, so it is not something a permission edit
   hands out.

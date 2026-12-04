@@ -1116,21 +1116,27 @@ category and your repository. BeamJoy only ever downloads from the repository th
 `https://`.
 
 Your plugin is taken from that repository's **latest GitHub release**, from the first `.zip` asset
-on it. The zip has to be one of two shapes:
+on it. The zip has to be one of three shapes:
 
 ```
-Server/MyPlugin/main.lua         BeamJoy's own release layout. Client/<mod>.zip is optional :
+Resources/Server/MyPlugin/       a whole server distribution. Everything beside Resources/ is
+Resources/Client/myplugin.zip    yours to ship as you like : docs, tools, a licence, a launcher
+
+Server/MyPlugin/                 BeamJoy's own release layout. Client/<mod>.zip is optional :
 Client/myplugin.zip              it goes to Resources/Client, so every player downloads it
 
-MyPlugin/main.lua                or just the plugin's folder, on its own
+MyPlugin/                        or just the plugin's folder, on its own
 ```
 
-Either way the folder lands at `Resources/Server/<the folder's name>/`, which is where a plugin has
-to be for `dofile` to find the helper. Its name must be letters, digits, `_` and `-` only.
+Whichever it is, the folder lands at `Resources/Server/<the folder's name>/`. Its name must be
+letters, digits, `_` and `-` only. It needs at least one `.lua` file directly in it, under any
+name: BeamMP loads every one in the folder. `main.lua` is only the convention the examples here
+follow, because they use it to find this API.
 
-Anything else is refused, with what BeamJoy found instead, rather than guessed at: more than one
-folder under `Server/`, no `main.lua` in it, more than one zip under `Client/`, loose files at the
-top of the zip, or any path in the zip pointing outside itself.
+Anything else is refused, with what BeamJoy found instead, rather than guessed at: a `Resources/`
+with no `Resources/Server/` in it, more than one folder under `Server/`, no `.lua` file in it, more
+than one zip under `Client/`, a client zip whose name isn't plain, or any path in the zip pointing
+outside itself.
 
 A reinstall replaces what is there. The copy it replaces is kept in
 `BeamJoyData/plugins/backup-<id>-<time>`, and if any part of the swap fails nothing changes.

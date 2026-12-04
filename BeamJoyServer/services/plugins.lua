@@ -194,10 +194,14 @@ local function readRelease(data, repo)
 end
 M.readRelease = readRelease
 
---- what a plugin's release zip has to look like. Two shapes are accepted : BeamJoy's own release
---- layout, `Server/<Folder>/` with the plugin in it and at most one `Client/<mod>.zip` beside it ;
---- or a zip that is nothing but the plugin's folder. Anything else is refused and named, rather
---- than guessed at. Nothing may point outside the unpacked folder
+--- what a plugin's release zip has to look like. Three shapes are accepted : a whole server
+--- distribution with `Resources/Server/<Folder>/` in it and at most one
+--- `Resources/Client/<mod>.zip` ; BeamJoy's own release layout, `Server/<Folder>/` and at most one
+--- `Client/<mod>.zip` beside it ; or a zip that is nothing but the plugin's folder. Whatever else
+--- sits beside Resources/ is the distribution's own (its docs, tools, licence) and is left where it
+--- is. Anything else is refused and named, rather than guessed at. The plugin's folder needs a
+--- `.lua` file in it, any name : BeamMP loads every one in the folder, and `main.lua` is only the
+--- convention BeamJoy's own examples follow. Nothing may point outside the unpacked folder
 ---@param entries string[] paths relative to the unpacked folder, directories ending in "/"
 ---@return {folder: string, client: string?}? , string? why not
 local function layoutOf(entries)
@@ -235,13 +239,6 @@ local function layoutOf(entries)
         return #names > 0 and table.concat(names, ", ") or "nothing"
     end
 
-    local function hasEntry(path)
-        for _, raw in ipairs(entries) do
-            if raw == path then return true end
-        end
-        return false
-    end
-
     local function childrenOf(prefix)
         local out, seen = {}, {}
         for _, raw in ipairs(entries) do
@@ -256,42 +253,74 @@ local function layoutOf(entries)
         return out
     end
 
-    if seenTop["Server"] then
-        local kids = childrenOf("Server/")
+    --- a folder BeamMP would load something from : at least one .lua directly in it
+    local function hasLuaIn(folder)
+        local at = folder .. "/"
+        for _, raw in ipairs(entries) do
+            if raw:sub(1, #at) == at then
+                local rest = raw:sub(#at + 1)
+                if not rest:find("/", 1, true) and rest:sub(-4) == ".lua" then return true end
+            end
+        end
+        return false
+    end
+
+    --- `Server/<Folder>/` plus at most one `Client/<mod>.zip`, either at the top of the zip or
+    --- inside its Resources/ folder
+    ---@param prefix string "" or "Resources/"
+    ---@return {folder: string, client: string?}? , string? why not
+    local function shapeUnder(prefix)
+        local kids = childrenOf(prefix .. "Server/")
         if #kids ~= 1 then
-            return nil, string.format("Server/ holds %d folders, it should hold the plugin's one",
-                #kids)
+            return nil, string.format(
+                "%sServer/ holds %d entries, it should hold the plugin's one folder", prefix, #kids)
         end
-        local folder = "Server/" .. kids[1]
-        if not hasEntry(folder .. "/main.lua") then
-            return nil, folder .. " has no main.lua in it"
+        local folder = prefix .. "Server/" .. kids[1]
+        if not hasLuaIn(folder) then
+            return nil, folder .. " has no .lua file in it"
         end
-        local client = nil
-        if seenTop["Client"] then
-            local zips = {}
-            for _, raw in ipairs(entries) do
-                if raw:match("^Client/[^/]+%.zip$") then zips[#zips + 1] = raw end
+        local zips = {}
+        for _, raw in ipairs(entries) do
+            if raw:sub(1, #prefix) == prefix and
+                raw:sub(#prefix + 1):match("^Client/[^/]+%.zip$") then
+                zips[#zips + 1] = raw
             end
-            if #zips > 1 then
-                return nil, "Client/ holds more than one zip, it should hold the one client mod"
-            end
-            -- the name becomes a file in Resources/Client, so it has to be a plain one
-            if zips[1] and not zips[1]:match("^Client/[%w_%-]+%.zip$") then
-                return nil, zips[1] .. " is not a name a client mod can be installed under " ..
-                    "(letters, digits, _ and - only)"
-            end
-            client = zips[1]
         end
-        return { folder = folder, client = client }
+        if #zips > 1 then
+            return nil, prefix ..
+                "Client/ holds more than one zip, it should hold the one client mod"
+        end
+        -- the name becomes a file in Resources/Client, so it has to be a plain one
+        if zips[1] and not zips[1]:sub(#prefix + 1):match("^Client/[%w_%-]+%.zip$") then
+            return nil, zips[1] .. " is not a name a client mod can be installed under " ..
+                "(letters, digits, _ and - only)"
+        end
+        return { folder = folder, client = zips[1] }
+    end
+
+    -- a whole server distribution : the plugin is under Resources/, the rest isn't ours to touch
+    if seenTop["Resources"] then
+        local inside = false
+        for _, k in ipairs(childrenOf("Resources/")) do
+            if k == "Server" then inside = true end
+        end
+        if not inside then
+            return nil, "the zip has a Resources/ folder with no Resources/Server/ in it"
+        end
+        return shapeUnder("Resources/")
+    end
+
+    if seenTop["Server"] then
+        return shapeUnder("")
     end
 
     if #topFiles > 0 or #topDirs ~= 1 then
-        return nil, "the zip should hold Server/<the plugin's folder>/, or be that folder. " ..
-            "It holds : " .. found()
+        return nil, "the zip should hold Resources/Server/<the plugin's folder>/, or " ..
+            "Server/<the plugin's folder>/, or be that folder. It holds : " .. found()
     end
     local folder = topDirs[1]
-    if not hasEntry(folder .. "/main.lua") then
-        return nil, folder .. " has no main.lua in it"
+    if not hasLuaIn(folder) then
+        return nil, folder .. " has no .lua file in it"
     end
     return { folder = folder, client = nil }
 end
