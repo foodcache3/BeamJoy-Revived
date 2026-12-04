@@ -24,6 +24,8 @@ local M = {
     EXAMPLE_DIR = "/api/example",
     --- folders in Resources/Server a plugin may never be installed over
     RESERVED = { BeamJoyServer = true, BeamJoyServerHooks = true, BeamJoyData = true },
+    --- files in Resources/Client a plugin may never install over, lower case
+    RESERVED_CLIENT = { ["bj.zip"] = true },
 }
 
 -- MESSAGES ------------------------------------------------------------------------------------
@@ -273,6 +275,11 @@ local function layoutOf(entries)
             if #zips > 1 then
                 return nil, "Client/ holds more than one zip, it should hold the one client mod"
             end
+            -- the name becomes a file in Resources/Client, so it has to be a plain one
+            if zips[1] and not zips[1]:match("^Client/[%w_%-]+%.zip$") then
+                return nil, zips[1] .. " is not a name a client mod can be installed under " ..
+                    "(letters, digits, _ and - only)"
+            end
             client = zips[1]
         end
         return { folder = folder, client = client }
@@ -328,6 +335,18 @@ local function safeFolder(name)
     return not M.RESERVED[name]
 end
 M.safeFolder = safeFolder
+
+--- a file name a plugin's client mod may take in Resources/Client. BJ.zip is BeamJoy's own, and a
+--- plugin shipping one would replace the client mod every player downloads : whatever the case,
+--- since the filesystems this runs on don't all tell cases apart
+---@param name any
+---@return boolean
+local function safeClientZip(name)
+    if type(name) ~= "string" then return false end
+    if not name:match("^[%w_%-]+%.zip$") then return false end
+    return not M.RESERVED_CLIENT[name:lower()]
+end
+M.safeClientZip = safeClientZip
 
 -- WHAT IS INSTALLED ---------------------------------------------------------------------------
 
@@ -427,6 +446,11 @@ local function printList(entries)
     print(out)
 end
 
+--- through M, so a harness can stand in for the fetch without starting a job
+local function list()
+    M.fetchList(printList)
+end
+
 -- INSTALL -------------------------------------------------------------------------------------
 
 --- the staged copy takes the plugin's place, the one there goes to a backup folder, and if any of
@@ -477,9 +501,10 @@ local function finishInstall(id, folder, staged, version, stagedClient)
             saved = backup .. "/" .. clientName,
         }
     end
-    local ok, reason = services_jobs.swapIn(steps)
+    local ok, reason, rolledBack = services_jobs.swapIn(steps)
     if not ok then
-        return reply("plugin.installFailed", { name = folder, reason = reason }, true)
+        return reply(rolledBack == false and "plugin.installFailedDirty" or "plugin.installFailed",
+            { name = folder, reason = reason, backup = backup }, true)
     end
     state().plugins[id] = { folder = folder, version = version, client = clientName,
         at = GetCurrentTime() }
@@ -493,21 +518,34 @@ local function finishInstall(id, folder, staged, version, stagedClient)
         end)
 end
 
+--- where an example sits as seen from the work directory, which is
+--- <Resources/Server>/BeamJoyData/plugins : BeamJoy's own folder is two levels up from it. Relative
+--- on purpose, because the job script has already `cd`'d there and BJSPluginPath may itself be
+--- relative to the server process's working directory
+---@param folder string
+---@return string
+local function builtinSource(folder)
+    return "../../" .. (BJSPluginPath:match("[^/]+$") or "BeamJoyServer") ..
+        M.EXAMPLE_DIR .. "/" .. folder
+end
+M.builtinSource = builtinSource
+
 --- an example shipped inside BeamJoy : a folder copy, no network. Through a job like any other, so
 --- the server thread never waits on it
 ---@param b {id: string, folder: string, path: string}
 local function installBuiltin(b)
     local staged = "staged/" .. b.folder
+    local src = builtinSource(b.folder)
     reply("plugin.installing", { name = b.folder })
     services_jobs.run({ dir = "plugins", timeout = services_jobs.SHORT_TIMEOUT, windows = {
         "if exist staged rmdir /s /q staged",
         "mkdir staged",
-        "xcopy /e /i /y /q " .. services_jobs.qp(b.path) .. " " .. services_jobs.qp(staged),
+        "xcopy /e /i /y /q " .. services_jobs.qp(src) .. " " .. services_jobs.qp(staged),
         "if errorlevel 1 (echo copy> job.done) else (echo ok> job.done)",
     }, sh = {
         "rm -rf staged",
         "mkdir -p staged",
-        "if cp -R " .. services_jobs.q(b.path) .. " " .. services_jobs.q(staged) ..
+        "if cp -R " .. services_jobs.q(src) .. " " .. services_jobs.q(staged) ..
         "; then echo ok > job.done; else echo copy > job.done; fi",
     }, onDone = function(status)
         if status ~= "ok" then
@@ -551,6 +589,10 @@ local function downloadRelease(e, release)
         local folder = layout.folder:match("[^/]+$")
         if not safeFolder(folder) then
             return reply("plugin.badFolder", { folder = tostring(folder) }, true)
+        end
+        local clientZip = layout.client and layout.client:match("[^/]+$") or nil
+        if clientZip and not safeClientZip(clientZip) then
+            return reply("plugin.badClientZip", { zip = clientZip }, true)
         end
         finishInstall(e.id, folder, dir .. "/extract/" .. layout.folder, release.tag,
             layout.client and (dir .. "/extract/" .. layout.client) or nil)

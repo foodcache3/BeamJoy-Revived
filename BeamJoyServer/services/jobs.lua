@@ -317,15 +317,19 @@ M.move = move
 --- skipped. The caller creates the folder the `saved` paths are in, and checks the new copies are
 --- what it asked for before calling this
 ---@param steps {current: string, new: string, saved: string, optional: boolean?}[]
----@return boolean ok, string? why it failed
+---@return boolean ok, string? why it failed, boolean? everything really did go back
+--- The third value matters : when it is false the rollback itself failed, so the tree is part way
+--- through and the caller must not tell anyone that nothing was changed
 local function swapIn(steps)
     local done = {}
     local function rollBack()
+        local clean = true
         for i = #done, 1, -1 do
             local s = done[i]
-            if s.placed then move(s.current, s.new) end
-            if s.moved then move(s.saved, s.current) end
+            if s.placed and not move(s.current, s.new) then clean = false end
+            if s.moved and not move(s.saved, s.current) then clean = false end
         end
+        return clean
     end
     for _, s in ipairs(steps) do
         if not (s.optional and not FS.Exists(s.new)) then
@@ -333,14 +337,12 @@ local function swapIn(steps)
             done[#done + 1] = entry
             if FS.Exists(s.current) then
                 if not move(s.current, s.saved) then
-                    rollBack()
-                    return false, "couldn't move " .. s.current .. " (is a file open?)"
+                    return false, "couldn't move " .. s.current .. " (is a file open?)", rollBack()
                 end
                 entry.moved = true
             end
             if not move(s.new, s.current) then
-                rollBack()
-                return false, "couldn't put the new " .. s.current .. " in place"
+                return false, "couldn't put the new " .. s.current .. " in place", rollBack()
             end
             entry.placed = true
         end

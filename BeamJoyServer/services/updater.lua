@@ -425,12 +425,19 @@ local function applyUpdate(found)
     FS.CreateDirectory(backup)
     local clientDir = services_jobs.parent(p.clientZip)
     if not FS.Exists(clientDir) then FS.CreateDirectory(clientDir) end
-    local ok, reason = services_jobs.swapIn({
+    local ok, reason, rolledBack = services_jobs.swapIn({
         { current = p.server, new = new.server, saved = backup .. "/BeamJoyServer" },
         { current = p.hooks, new = new.hooks, saved = backup .. "/BeamJoyServerHooks", optional = true },
         { current = p.clientZip, new = new.clientZip, saved = backup .. "/BJ.zip" },
     })
-    if not ok then return false, reason end
+    if not ok then
+        -- the rollback failed too : whoever asked must not be told nothing changed
+        if rolledBack == false then
+            return false, tostring(reason) .. ", and putting the previous version back failed too " ..
+                "(the server is part way through an update : restore it by hand from " .. backup .. ")"
+        end
+        return false, reason
+    end
     return true, backup
 end
 

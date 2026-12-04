@@ -237,6 +237,8 @@
     "plugin.installing": "Installing {name}...",
     "plugin.copyFailed": "{name} could not be copied out of BeamJoy. Check the server has room and can write to BeamJoyData",
     "plugin.installFailed": "{name} was not installed : {reason}. Nothing was changed",
+    "plugin.installFailedDirty": "{name} was not installed : {reason}. Putting things back failed too, so the server is part way through : restore it by hand from {backup}, then restart",
+    "plugin.badClientZip": "{zip} is not a name a plugin's client mod can take. BJ.zip is BeamJoy's own, and a plugin may not install over it",
     "plugin.installed": "{name} is installed. The previous copy, if there was one, was saved in {backup}",
     "plugin.restartNeeded": "Restart the server to start running {name}",
     "plugin.noRelease": "{name} has no release to install yet. Ask whoever maintains it to publish one",
