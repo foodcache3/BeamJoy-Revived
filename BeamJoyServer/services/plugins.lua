@@ -156,6 +156,67 @@ local function findEntry(entries, key)
     return nil
 end
 
+-- WHERE A PLUGIN GOES -------------------------------------------------------------------------
+
+--- a folder name a plugin may be installed under, directly in Resources/Server : letters, digits,
+--- _ and - only (so no traversal, no separator, nothing a shell would read), and never over one of
+--- BeamJoy's own
+---@param name any
+---@return boolean
+local function safeFolder(name)
+    if type(name) ~= "string" then return false end
+    if not name:match("^[%w_%-]+$") then return false end
+    return not M.RESERVED[name]
+end
+M.safeFolder = safeFolder
+
+-- WHAT IS INSTALLED ---------------------------------------------------------------------------
+
+---@type {plugins: table<string, {folder: string, version: string?, client: string?, at: integer}>}?
+local cached = nil
+
+--- BeamJoyData/plugins/state.json : what this server installed, so `list` can say so and a
+--- reinstall knows what it is replacing
+---@return {plugins: table<string, {folder: string, version: string?, client: string?, at: integer}>}
+local function state()
+    if not cached then
+        local file = io.open(services_jobs.workDir("plugins") .. "/state.json", "r")
+        local raw = file and file:read("*a")
+        if file then file:close() end
+        -- no file yet (nothing installed) : the defaults, without handing the JSON reader nothing
+        -- (it logs a warning for that)
+        local ok, data = false, nil
+        if type(raw) == "string" and #raw > 0 then ok, data = pcall(utils_json.parse, raw) end
+        data = ok and type(data) == "table" and data or {}
+        cached = { plugins = type(data.plugins) == "table" and data.plugins or {} }
+    end
+    return cached
+end
+M.state = state
+
+local function saveState()
+    local dir = services_jobs.workDir("plugins")
+    local file = io.open(dir .. "/state.json", "w")
+    if not file then
+        return LogError("BeamJoy plugins : couldn't save " .. dir .. "/state.json")
+    end
+    file:write(utils_json.stringify(state()))
+    file:close()
+end
+M.saveState = saveState
+
+--- what the state file remembers about an id, however it is spelled
+---@param id string
+---@return {folder: string, version: string?, client: string?, at: integer}?
+local function installedRecord(id)
+    local key = normalizeId(id)
+    for recorded, info in pairs(state().plugins) do
+        if normalizeId(recorded) == key and type(info) == "table" then return info end
+    end
+    return nil
+end
+M.installedRecord = installedRecord
+
 -- LIST ----------------------------------------------------------------------------------------
 
 ---@param id string
@@ -187,14 +248,17 @@ local function printList(entries)
         local key = normalizeId(b.id)
         shown[key] = true
         local e = findEntry(entries, key)
+        local record = installedRecord(b.id)
         out = out .. "\n" .. entryLine(e and e.id or b.id, e and e.name or b.folder,
             e and e.author or "BeamJoy",
-            installedFolder(b.folder) and installedStatus() or
+            installedFolder(b.folder) and installedStatus(record and record.version) or
             services_lang.get("plugin.status.builtin"))
     end
     for _, e in ipairs(entries or {}) do
         if not shown[normalizeId(e.id)] then
+            local record = installedRecord(e.id)
             out = out .. "\n" .. entryLine(e.id, e.name, e.author,
+                record and installedFolder(record.folder) and installedStatus(record.version) or
                 services_lang.get("plugin.status.available"))
         end
     end
@@ -204,8 +268,73 @@ local function printList(entries)
     print(out)
 end
 
-local function list()
-    fetchList(printList)
+-- INSTALL -------------------------------------------------------------------------------------
+
+--- the staged copy takes the plugin's place, the one there goes to a backup folder, and if any of
+--- that fails everything goes back
+---@param id string
+---@param folder string
+---@param staged string the finished copy, in the work directory
+---@param version string?
+local function finishInstall(id, folder, staged, version)
+    local dir = services_jobs.workDir("plugins")
+    local backup = string.format("%s/backup-%s-%d", dir, id, GetCurrentTime())
+    FS.CreateDirectory(backup)
+    local ok, reason = services_jobs.swapIn({
+        {
+            current = services_jobs.resourcesServer() .. "/" .. folder,
+            new = staged,
+            saved = backup .. "/" .. folder,
+        },
+    })
+    if not ok then
+        return reply("plugin.installFailed", { name = folder, reason = reason }, true)
+    end
+    state().plugins[id] = { folder = folder, version = version, at = GetCurrentTime() }
+    saveState()
+    services_jobs.afterHotReload("plugins",
+        { dirs = { "staged", "extract" }, files = { "pkg.zip" } }, function()
+            reply("plugin.installed", { name = folder, backup = backup })
+            reply("plugin.restartNeeded", { name = folder })
+        end)
+end
+
+--- an example shipped inside BeamJoy : a folder copy, no network. Through a job like any other, so
+--- the server thread never waits on it
+---@param b {id: string, folder: string, path: string}
+local function installBuiltin(b)
+    local staged = "staged/" .. b.folder
+    reply("plugin.installing", { name = b.folder })
+    services_jobs.run({ dir = "plugins", timeout = services_jobs.SHORT_TIMEOUT, windows = {
+        "if exist staged rmdir /s /q staged",
+        "mkdir staged",
+        "xcopy /e /i /y /q " .. services_jobs.qp(b.path) .. " " .. services_jobs.qp(staged),
+        "if errorlevel 1 (echo copy> job.done) else (echo ok> job.done)",
+    }, sh = {
+        "rm -rf staged",
+        "mkdir -p staged",
+        "if cp -R " .. services_jobs.q(b.path) .. " " .. services_jobs.q(staged) ..
+        "; then echo ok > job.done; else echo copy > job.done; fi",
+    }, onDone = function(status)
+        if status ~= "ok" then
+            return reply("plugin.copyFailed", { name = b.folder }, true)
+        end
+        finishInstall(b.id, b.folder, services_jobs.workDir("plugins") .. "/" .. staged, nil)
+    end })
+end
+
+---@param id string
+local function install(id)
+    local key = normalizeId(id)
+    for _, b in ipairs(builtins()) do
+        if normalizeId(b.id) == key then
+            if not safeFolder(b.folder) then
+                return reply("plugin.badFolder", { folder = b.folder }, true)
+            end
+            return installBuiltin(b)
+        end
+    end
+    reply("plugin.unknown", { id = tostring(id) }, true)
 end
 
 -- COMMAND -------------------------------------------------------------------------------------
@@ -216,11 +345,14 @@ local function command(args)
     if arg ~= "list" and arg ~= "install" then
         return reply("plugin.usage", nil, true)
     end
+    if arg == "install" and not args[2] then
+        return reply("plugin.usage", nil, true)
+    end
     if services_jobs.busy() then return reply("plugin.busy", nil, true) end
     if arg == "list" then
         list()
     else
-        reply("plugin.usage", nil, true)
+        install(args[2])
     end
 end
 
