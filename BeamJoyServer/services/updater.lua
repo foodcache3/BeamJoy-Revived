@@ -21,8 +21,8 @@
 --- join after that. Downloads only ever come from this project's own repository.
 
 local M = {
-    dependencies = { "services_lang", "services_chat", "services_chatCommands", "services_consoleCommands",
-        "services_players" },
+    dependencies = { "services_jobs", "services_lang", "services_chat", "services_chatCommands",
+        "services_consoleCommands", "services_players" },
 
     REPO = "foodcache3/BeamJoy-Revived",
     BRANCH = "development",
@@ -33,20 +33,9 @@ local M = {
     --- seconds a background job may take
     CHECK_TIMEOUT = 60,
     INSTALL_TIMEOUT = 600,
-    --- after an install, BeamMP's plugin hot reload works through every changed file under
-    --- Resources/Server (a few hundred) and logs them : "installed" waits until the server log has
-    --- had no such line for HOT_RELOAD_QUIET seconds (at least HOT_RELOAD_SETTLE in all, at most
-    --- HOT_RELOAD_MAX). Real bug : a fixed 8 s wait said "installed, restart" while it was still going
-    HOT_RELOAD_SETTLE = 8,
-    HOT_RELOAD_QUIET = 6,
-    HOT_RELOAD_MAX = 180,
-    --- the same, when the server log can't be read : a longer fixed wait
-    HOT_RELOAD_NO_LOG = 45,
 
     ---@type BJUpdate? the latest version found, once checked
     latest = nil,
-    ---@type {startedAt: integer?, timeout: integer?, settle: table?, onDone: fun(status: string)}? the running background job (or the wait for the hot reload)
-    job = nil,
     nextCheckAt = 0,
     --- owners told since they joined : playerID -> what they were told about (a version's label, or
     --- "restart:" .. the installed one's). Forgotten when they leave, so every join tells them again
@@ -57,9 +46,6 @@ local M = {
     --- a version installed while running (its label) : the server needs a restart
     ---@type string?
     installed = nil,
-    --- tools found (a missing one is looked for again next time, in case it was installed since)
-    ---@type table<string, true>
-    tools = {},
     --- the automatic check warned about a missing curl already
     warnedNoCurl = false,
     ---@type {channel: "release"|"development", sha: string?}? state.json, once read
@@ -76,107 +62,34 @@ local M = {
 
 local CONSOLE = "console"
 
--- PATHS, TOOLS ---------------------------------------------------------------------------------------
-
----@return boolean
-local function isWindows()
-    return package.config:sub(1, 1) == "\\"
-end
-
----@param path string
----@return string
-local function parent(path)
-    return path:match("^(.*)/[^/]+$") or path
-end
+-- PATHS -------------------------------------------------------------------------------------------
 
 ---@return {work: string, server: string, hooks: string, clientZip: string}
 local function paths()
-    local serverRoot = parent(BJSPluginPath)
     return {
-        work = serverRoot .. "/BeamJoyData/update",
+        work = services_jobs.workDir("update"),
         server = BJSPluginPath,
-        hooks = serverRoot .. "/BeamJoyServerHooks",
-        clientZip = parent(serverRoot) .. "/Client/BJ.zip",
+        hooks = services_jobs.resourcesServer() .. "/BeamJoyServerHooks",
+        clientZip = services_jobs.resourcesClient() .. "/BJ.zip",
     }
 end
 
---- an argument quoted for the script's shell
----@param s string
----@return string
-local function q(s)
-    if isWindows() then return '"' .. s .. '"' end
-    return "'" .. s:gsub("'", "'\\''") .. "'"
-end
-
---- a path quoted for the script's shell (Windows' own separators there)
----@param s string
----@return string
-local function qp(s)
-    if isWindows() then return q((s:gsub("/", "\\"))) end
-    return q(s)
-end
-
-local TOOL_PROBES = {
-    curl = function() return "curl --version" end,
-    powershell = function() return "powershell -NoProfile -NonInteractive -Command exit" end,
-    unzip = function() return "unzip -v" end,
-    zip = function() return "zip -v" end,
-}
-
---- PowerShell (Windows) : .NET's own zip support, the way the mod analyzer does it (FS.ExtractTo)
-local PS_PREFIX = 'powershell -NoProfile -NonInteractive -Command "try { ' ..
-    'Add-Type -AssemblyName System.IO.Compression.FileSystem; '
-local PS_SUFFIX = ' } catch { exit 1 }"'
---- pkg.zip -> extract/
-local WINDOWS_UNZIP = PS_PREFIX ..
-    "[IO.Compression.ZipFile]::ExtractToDirectory((Join-Path $PWD 'pkg.zip'), (Join-Path $PWD 'extract'))" ..
-    PS_SUFFIX
---- extract/<the branch's folder>/BeamJoyClient -> BJ.zip (its contents at the zip's root). Each file
---- is added by hand with a "/" path : Windows PowerShell's ZipFile.CreateFromDirectory writes "\"
---- ones (real bug : the game found no mod script in such a BJ.zip, so BeamJoy never loaded)
-local WINDOWS_BUILD_CLIENT = PS_PREFIX ..
-    "Add-Type -AssemblyName System.IO.Compression; " ..
-    "$root = Get-ChildItem extract -Directory | Select-Object -First 1; " ..
-    "$src = (Join-Path $root.FullName 'BeamJoyClient'); " ..
-    "if (Test-Path BJ.zip) { Remove-Item BJ.zip }; " ..
-    "$zip = [IO.Compression.ZipFile]::Open((Join-Path $PWD 'BJ.zip'), 'Create'); " ..
-    "try { Get-ChildItem -LiteralPath $src -Recurse -File | ForEach-Object { " ..
-    "$name = $_.FullName.Substring($src.Length + 1).Replace('\\', '/'); " ..
-    "[void][IO.Compression.ZipFileExtensions]::CreateEntryFromFile($zip, $_.FullName, $name) } } " ..
-    "finally { $zip.Dispose() }" ..
-    PS_SUFFIX
-
----@param name string
----@return boolean
-local function hasTool(name)
-    if M.tools[name] then return true end
-    local probe = TOOL_PROBES[name]() .. (isWindows() and " >NUL 2>&1" or " >/dev/null 2>&1")
-    local ok, r = pcall(os.execute, probe)
-    if ok and (r == true or r == 0) then
-        M.tools[name] = true
-        return true
-    end
-    return false
-end
-
+--- which tools this run needs and hasn't got : curl always, and for an install the one that
+--- unpacks (plus `zip`, which builds BJ.zip from the development branch's sources)
 ---@param install boolean
 ---@param channel string
 ---@return string[] missing tools
 local function missingTools(install, channel)
     local needed = { "curl" }
     if install then
-        if isWindows() then
+        if services_jobs.isWindows() then
             needed[#needed + 1] = "powershell"
         else
             needed[#needed + 1] = "unzip"
             if channel == "development" then needed[#needed + 1] = "zip" end
         end
     end
-    local missing = {}
-    for _, name in ipairs(needed) do
-        if not hasTool(name) then missing[#missing + 1] = name end
-    end
-    return missing
+    return services_jobs.missingTools(needed)
 end
 
 -- STATE -----------------------------------------------------------------------------------------------
@@ -251,7 +164,8 @@ end
 local function reportMissingTools(requester, missing, install)
     local lang = langOf(requester)
     for _, tool in ipairs(missing) do
-        local hint = string.format("update.tool.%s.%s", tool, isWindows() and "windows" or "linux")
+        local hint = string.format("update.tool.%s.%s", tool,
+            services_jobs.isWindows() and "windows" or "linux")
         reply(requester, "update.toolMissing", {
             action = services_lang.get(install and "update.action.install" or "update.action.check", lang),
             tool = tool,
@@ -322,134 +236,6 @@ local function isNewer(a, b)
     return false
 end
 
--- BACKGROUND JOBS -----------------------------------------------------------------------------------
-
---- runs a shell script in the background ; its last act writes a status word to job.done
----@param windowsLines string[]
----@param shLines string[]
----@param timeout integer seconds
----@param onDone fun(status: string) "ok", a failed step's name, or "timeout"
-local function runJob(windowsLines, shLines, timeout, onDone)
-    local p = paths()
-    if not FS.Exists(p.work) then FS.CreateDirectory(p.work) end
-    -- emptied rather than deleted : BeamMP's plugin hot reload watches every file under
-    -- Resources/Server and logs a warning for each one that disappears
-    local done = io.open(p.work .. "/job.done", "w")
-    if done then done:close() end
-    local scriptPath = p.work .. (isWindows() and "/job.bat" or "/job.sh")
-    local file = io.open(scriptPath, "w")
-    if not file then
-        return onDone("script")
-    end
-    local lines = isWindows() and windowsLines or shLines
-    local header = isWindows() and { "@echo off", "cd /d " .. qp(p.work) } or { "cd " .. qp(p.work) .. " || exit 1" }
-    file:write(table.concat(header, "\n") .. "\n" .. table.concat(lines, "\n") .. "\n")
-    file:close()
-    M.job = { startedAt = GetCurrentTime(), timeout = timeout, onDone = onDone }
-    if isWindows() then
-        os.execute('start "" /b cmd /c ' .. qp(scriptPath) .. " >NUL 2>&1")
-    else
-        os.execute("sh " .. qp(scriptPath) .. " >/dev/null 2>&1 &")
-    end
-end
-
---- BeamMP's own log (Server.log, in the server's folder : the one holding Resources)
----@return string[]
-local function serverLogCandidates()
-    return { parent(parent(parent(BJSPluginPath))) .. "/Server.log", "Server.log" }
-end
-
---- a hot reload line : BeamMP's own wording, or any line naming a file of ours under Resources/Server
---- (whatever BeamMP's wording is in the version running)
----@param text string
----@return boolean
-local function isHotReloadText(text)
-    local lower = text:lower()
-    return lower:find("hot%s*%-?%s*reload") ~= nil or
-        text:find("BeamJoyServer[/\\]") ~= nil or text:find("BeamJoyServerHooks[/\\]") ~= nil or
-        text:find("BeamJoyData[/\\]") ~= nil
-end
-
---- one look at the server log for the wait after an install
----@param settle {log: string?, pos: integer?, startedAt: integer, quietSince: integer}
----@return boolean done
-local function hotReloadSettled(settle)
-    local now = GetCurrentTime()
-    local elapsed = now - settle.startedAt
-    if elapsed >= M.HOT_RELOAD_MAX then return true end
-    local file = settle.log and io.open(settle.log, "rb")
-    if not file then
-        return elapsed >= M.HOT_RELOAD_NO_LOG
-    end
-    local size = file:seek("end")
-    if size < settle.pos then settle.pos = 0 end -- a new log file
-    if size > settle.pos then
-        file:seek("set", settle.pos)
-        -- the log can be big : at most the last 1 MB since the last look
-        if size - settle.pos > 1048576 then file:seek("set", size - 1048576) end
-        local text = file:read("*a") or ""
-        settle.pos = size
-        if isHotReloadText(text) then settle.quietSince = now end
-    end
-    file:close()
-    return elapsed >= M.HOT_RELOAD_SETTLE and now - settle.quietSince >= M.HOT_RELOAD_QUIET
-end
-
-local function pollJob()
-    local job = M.job
-    if not job then return end
-    if job.settle then
-        -- waiting for the hot reload, not a script (see afterHotReload)
-        if hotReloadSettled(job.settle) then
-            M.job = nil
-            local ok, err = pcall(job.onDone, "ok")
-            if not ok then LogError("BeamJoy update failed : " .. tostring(err)) end
-        end
-        return
-    end
-    local file = io.open(paths().work .. "/job.done", "r")
-    local status = file and file:read("*a"):match("%a+")
-    if file then file:close() end
-    if not status and GetCurrentTime() - job.startedAt > job.timeout then status = "timeout" end
-    if status then
-        M.job = nil
-        local ok, err = pcall(job.onDone, status)
-        if not ok then LogError("BeamJoy update failed : " .. tostring(err)) end
-    end
-end
-
---- clears the download (pkg.zip, extract/, BJ.zip), then waits for BeamMP's plugin hot reload to be
---- done with it before `onDone` : it watches every file under Resources/Server, unpacked ones
---- included, logs a warning for each one deleted (a few hundred here) and only looks every few
---- seconds, so a message sent right away was buried under them (direct report). Done means its
---- lines in the server log have stopped (hotReloadSettled) : a fixed wait was too short
----@param onDone fun()
-local function afterHotReload(onDone)
-    runJob({
-        "if exist extract rmdir /s /q extract",
-        "if exist pkg.zip del /q pkg.zip",
-        "if exist BJ.zip del /q BJ.zip",
-        "echo ok> job.done",
-    }, {
-        "rm -rf extract pkg.zip BJ.zip",
-        "echo ok > job.done",
-    }, M.CHECK_TIMEOUT, function()
-        -- even if the clearing failed : what's left is only cleared by the next update.
-        -- From here, only what the log gets next counts
-        local now = GetCurrentTime()
-        local settle = { startedAt = now, quietSince = now, pos = 0 }
-        for _, candidate in ipairs(serverLogCandidates()) do
-            local file = io.open(candidate, "rb")
-            if file then
-                settle.log, settle.pos = candidate, file:seek("end")
-                file:close()
-                break
-            end
-        end
-        M.job = { settle = settle, onDone = onDone }
-    end)
-end
-
 -- CHECK ------------------------------------------------------------------------------------------------
 
 --- the latest release (from GitHub's releases/latest answer)
@@ -493,7 +279,7 @@ end
 ---@param requester integer|string|nil
 ---@param onNewer fun(found: BJUpdate)? called with a newer version, instead of telling about it
 local function check(requester, onNewer)
-    if M.job then return reply(requester, "update.busy", nil, true) end
+    if services_jobs.busy() then return reply(requester, "update.busy", nil, true) end
     local channel = state().channel
     local missing = missingTools(false, channel)
     if #missing > 0 then
@@ -509,16 +295,16 @@ local function check(requester, onNewer)
     local api = channel == "development" and
         string.format("https://api.github.com/repos/%s/commits/%s", M.REPO, M.BRANCH) or
         string.format("https://api.github.com/repos/%s/releases/latest", M.REPO)
-    local curl = "curl -s -L --fail --max-time 30 -H " .. q("User-Agent: BeamJoy-Server") ..
-        " -o latest.json " .. q(api)
-    runJob({
+    local curl = "curl -s -L --fail --max-time 30 -H " .. services_jobs.q("User-Agent: BeamJoy-Server") ..
+        " -o latest.json " .. services_jobs.q(api)
+    services_jobs.run({ dir = "update", timeout = M.CHECK_TIMEOUT, windows = {
         "if exist latest.json del /q latest.json",
         curl,
         "if errorlevel 1 (echo download> job.done) else (echo ok> job.done)",
-    }, {
+    }, sh = {
         "rm -f latest.json",
         "if " .. curl .. "; then echo ok > job.done; else echo download > job.done; fi",
-    }, M.CHECK_TIMEOUT, function(status)
+    }, onDone = function(status)
         local found
         if status == "ok" then
             local file = io.open(paths().work .. "/latest.json", "r")
@@ -556,10 +342,10 @@ local function check(requester, onNewer)
         -- can't be read
         local raw = string.format("https://raw.githubusercontent.com/%s/%s/", M.REPO, found.sha)
         local function get(path, out)
-            return "curl -s -L --fail --max-time 30 -o " .. out .. " " .. q(raw .. path)
+            return "curl -s -L --fail --max-time 30 -o " .. out .. " " .. services_jobs.q(raw .. path)
         end
         local CLIENT_BUILD = "BeamJoyClient/lua/ge/extensions/beamjoy/buildversion"
-        runJob({
+        services_jobs.run({ dir = "update", timeout = M.CHECK_TIMEOUT, windows = {
             "if exist version.txt del /q version.txt",
             "if exist build.txt del /q build.txt",
             "if exist clientbuild.txt del /q clientbuild.txt",
@@ -567,13 +353,13 @@ local function check(requester, onNewer)
             get("BeamJoyServer/buildversion", "build.txt"),
             get(CLIENT_BUILD, "clientbuild.txt"),
             "echo ok> job.done",
-        }, {
+        }, sh = {
             "rm -f version.txt build.txt clientbuild.txt",
             get("BeamJoyServer/version", "version.txt"),
             get("BeamJoyServer/buildversion", "build.txt"),
             get(CLIENT_BUILD, "clientbuild.txt"),
             "echo ok > job.done",
-        }, M.CHECK_TIMEOUT, function()
+        }, onDone = function()
             local function read(name, pattern)
                 local file = io.open(paths().work .. "/" .. name, "r")
                 local text = file and file:read("*a")
@@ -588,28 +374,11 @@ local function check(requester, onNewer)
                     found.clientBuild and (found.serverBuild .. "/" .. found.clientBuild) or found.serverBuild)
             end
             report()
-        end)
-    end)
+        end })
+    end })
 end
 
 -- INSTALL ----------------------------------------------------------------------------------------------
-
----@param path string
----@return boolean
-local function isFile(path)
-    local file = io.open(path, "r")
-    if file then file:close() end
-    return file ~= nil
-end
-
---- moves `from` to `to` (a folder or a file), replacing nothing
----@param from string
----@param to string
----@return boolean
-local function move(from, to)
-    local ok, res = pcall(FS.Rename, from, to)
-    return ok and res ~= false and FS.Exists(to) and not FS.Exists(from)
-end
 
 --- where the downloaded copies are, once unpacked
 ---@param found BJUpdate
@@ -644,7 +413,8 @@ end
 local function applyUpdate(found)
     local p = paths()
     local new = unpacked(found)
-    if not isFile(new.server .. "/BeamJoyServer.lua") or not isFile(new.clientZip) then
+    if not services_jobs.isFile(new.server .. "/BeamJoyServer.lua") or
+        not services_jobs.isFile(new.clientZip) then
         return false, "the download doesn't have BeamJoyServer and BJ.zip"
     end
     if found.channel == "release" and versionIn(new.server) ~= found.version then
@@ -653,38 +423,14 @@ local function applyUpdate(found)
 
     local backup = string.format("%s/backup-%s-%d", p.work, versionIn(), GetCurrentTime())
     FS.CreateDirectory(backup)
-    if not FS.Exists(parent(p.clientZip)) then FS.CreateDirectory(parent(p.clientZip)) end
-    local steps = {
+    local clientDir = services_jobs.parent(p.clientZip)
+    if not FS.Exists(clientDir) then FS.CreateDirectory(clientDir) end
+    local ok, reason = services_jobs.swapIn({
         { current = p.server, new = new.server, saved = backup .. "/BeamJoyServer" },
         { current = p.hooks, new = new.hooks, saved = backup .. "/BeamJoyServerHooks", optional = true },
         { current = p.clientZip, new = new.clientZip, saved = backup .. "/BJ.zip" },
-    }
-    local done = {}
-    local function rollBack()
-        for i = #done, 1, -1 do
-            local s = done[i]
-            if s.placed then move(s.current, s.new) end
-            if s.moved then move(s.saved, s.current) end
-        end
-    end
-    for _, s in ipairs(steps) do
-        if not (s.optional and not FS.Exists(s.new)) then
-            local entry = { current = s.current, new = s.new, saved = s.saved }
-            done[#done + 1] = entry
-            if FS.Exists(s.current) then
-                if not move(s.current, s.saved) then
-                    rollBack()
-                    return false, "couldn't move " .. s.current .. " (is a file open?)"
-                end
-                entry.moved = true
-            end
-            if not move(s.new, s.current) then
-                rollBack()
-                return false, "couldn't put the new " .. s.current .. " in place"
-            end
-            entry.placed = true
-        end
-    end
+    })
+    if not ok then return false, reason end
     return true, backup
 end
 
@@ -696,14 +442,14 @@ local function download(requester, found)
     end
     reply(requester, "update.downloading", { version = found.label })
     local dev = found.channel == "development"
-    local curl = "curl -s -L --fail --max-time 300 -o pkg.zip " .. q(found.url)
+    local curl = "curl -s -L --fail --max-time 300 -o pkg.zip " .. services_jobs.q(found.url)
     local windows = {
         "if exist extract rmdir /s /q extract",
         "if exist pkg.zip del /q pkg.zip",
         "if exist BJ.zip del /q BJ.zip",
         curl,
         "if errorlevel 1 (echo download> job.done & exit /b)",
-        WINDOWS_UNZIP,
+        services_jobs.UNZIP_WINDOWS,
         "if errorlevel 1 (echo extract> job.done & exit /b)",
     }
     local sh = {
@@ -713,14 +459,15 @@ local function download(requester, found)
         "if ! unzip -q -o pkg.zip -d extract; then echo extract > job.done; exit 0; fi",
     }
     if dev then
-        windows[#windows + 1] = WINDOWS_BUILD_CLIENT
+        windows[#windows + 1] = services_jobs.BUILD_CLIENT_WINDOWS
         windows[#windows + 1] = "if errorlevel 1 (echo package> job.done & exit /b)"
         sh[#sh + 1] = 'root=$(ls -d extract/*/ | head -n 1)'
         sh[#sh + 1] = 'if ! (cd "${root}BeamJoyClient" && zip -q -r ../../../BJ.zip .); then echo package > job.done; exit 0; fi'
     end
     windows[#windows + 1] = "echo ok> job.done"
     sh[#sh + 1] = "echo ok > job.done"
-    runJob(windows, sh, M.INSTALL_TIMEOUT, function(status)
+    services_jobs.run({ dir = "update", windows = windows, sh = sh,
+        timeout = M.INSTALL_TIMEOUT, onDone = function(status)
         if status ~= "ok" then
             local key = ({ download = "update.downloadFailed", extract = "update.extractFailed",
                 package = "update.packageFailed", timeout = "update.timeout" })[status] or "update.downloadFailed"
@@ -734,7 +481,8 @@ local function download(requester, found)
         state().sha = found.sha
         state().serverBuild, state().clientBuild = found.serverBuild, found.clientBuild
         saveState()
-        afterHotReload(function()
+        services_jobs.afterHotReload("update",
+            { dirs = { "extract" }, files = { "pkg.zip", "BJ.zip" } }, function()
             M.installed = found.label
             local vars = { version = found.label, backup = info }
             local key = "update.installed"
@@ -749,7 +497,7 @@ local function download(requester, found)
                 end
             end)
         end)
-    end)
+    end })
 end
 
 ---@param requester integer|string
@@ -757,7 +505,7 @@ local function install(requester)
     if M.installed then
         return reply(requester, "update.restartNeeded", { version = M.installed }, true)
     end
-    if M.job then return reply(requester, "update.busy", nil, true) end
+    if services_jobs.busy() then return reply(requester, "update.busy", nil, true) end
     local missing = missingTools(true, state().channel)
     if #missing > 0 then return reportMissingTools(requester, missing, true) end
     reply(requester, "update.checking")
@@ -773,7 +521,7 @@ local function setChannel(requester, channel)
         return reply(requester, "update.channel.current", { channel = channelName(requester, state().channel) })
     end
     if not M.CHANNELS[channel] then return reply(requester, "update.usage", nil, true) end
-    if M.job then return reply(requester, "update.busy", nil, true) end
+    if services_jobs.busy() then return reply(requester, "update.busy", nil, true) end
     state().channel = channel
     saveState()
     M.latest = nil
@@ -861,9 +609,8 @@ local function onPlayerDisconnect(playerID)
 end
 
 local function onSlowUpdate()
-    pollJob()
     local now = GetCurrentTime()
-    if not M.job and not M.installed and now >= M.nextCheckAt then
+    if not services_jobs.busy() and not M.installed and now >= M.nextCheckAt then
         M.nextCheckAt = now + M.CHECK_INTERVAL
         check(nil)
     end
