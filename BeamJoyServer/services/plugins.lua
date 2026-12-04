@@ -156,6 +156,163 @@ local function findEntry(entries, key)
     return nil
 end
 
+-- A RELEASE'S PACKAGE -------------------------------------------------------------------------
+
+--- a download BeamJoy will fetch : this very repository's own releases, over https, a zip, and
+--- nothing in it a shell would read. The same rule the updater uses for its own package
+---@param url any
+---@param repo string owner/repo, already checked by parseList
+---@return boolean
+local function assetUrlOk(url, repo)
+    if type(url) ~= "string" or type(repo) ~= "string" then return false end
+    if not url:match("^[%w%.%-_/:]+$") then return false end
+    if url:sub(-4) ~= ".zip" then return false end
+    local prefix = "https://github.com/" .. repo .. "/releases/download/"
+    return #url > #prefix and url:sub(1, #prefix) == prefix
+end
+M.assetUrlOk = assetUrlOk
+
+--- the latest release's tag and the zip to download, from GitHub's releases/latest answer
+---@param data any already parsed
+---@param repo string
+---@return {tag: string, url: string}?
+local function readRelease(data, repo)
+    if type(data) ~= "table" then return nil end
+    local tag = type(data.tag_name) == "string" and #data.tag_name > 0 and data.tag_name or nil
+    if not tag then return nil end
+    for _, asset in ipairs(type(data.assets) == "table" and data.assets or {}) do
+        if type(asset) == "table" and type(asset.name) == "string" and
+            asset.name:sub(-4) == ".zip" and assetUrlOk(asset.browser_download_url, repo) then
+            return { tag = tag, url = asset.browser_download_url }
+        end
+    end
+    return nil
+end
+M.readRelease = readRelease
+
+--- what a plugin's release zip has to look like. Two shapes are accepted : BeamJoy's own release
+--- layout, `Server/<Folder>/` with the plugin in it and at most one `Client/<mod>.zip` beside it ;
+--- or a zip that is nothing but the plugin's folder. Anything else is refused and named, rather
+--- than guessed at. Nothing may point outside the unpacked folder
+---@param entries string[] paths relative to the unpacked folder, directories ending in "/"
+---@return {folder: string, client: string?}? , string? why not
+local function layoutOf(entries)
+    if type(entries) ~= "table" then return nil, "nothing was unpacked" end
+
+    for _, raw in ipairs(entries) do
+        if type(raw) ~= "string" or #raw == 0 then
+            return nil, "the zip holds a name that can't be read"
+        end
+        if raw:find("%.%.") or raw:sub(1, 1) == "/" or raw:match("^%a:") or
+            raw:find("\\", 1, true) then
+            return nil, "the zip holds a path that points outside itself : " .. raw
+        end
+    end
+
+    -- what is at the top, and whether each is a folder
+    local topDirs, topFiles, seenTop = {}, {}, {}
+    for _, raw in ipairs(entries) do
+        local first = raw:match("^([^/]+)")
+        if first and not seenTop[first] then
+            seenTop[first] = true
+            if raw == first then
+                topFiles[#topFiles + 1] = first
+            else
+                topDirs[#topDirs + 1] = first
+            end
+        end
+    end
+
+    local function found()
+        local names = {}
+        for _, d in ipairs(topDirs) do names[#names + 1] = d .. "/" end
+        for _, f in ipairs(topFiles) do names[#names + 1] = f end
+        table.sort(names)
+        return #names > 0 and table.concat(names, ", ") or "nothing"
+    end
+
+    local function hasEntry(path)
+        for _, raw in ipairs(entries) do
+            if raw == path then return true end
+        end
+        return false
+    end
+
+    local function childrenOf(prefix)
+        local out, seen = {}, {}
+        for _, raw in ipairs(entries) do
+            if raw:sub(1, #prefix) == prefix then
+                local child = raw:sub(#prefix + 1):match("^([^/]+)")
+                if child and not seen[child] then
+                    seen[child] = true
+                    out[#out + 1] = child
+                end
+            end
+        end
+        return out
+    end
+
+    if seenTop["Server"] then
+        local kids = childrenOf("Server/")
+        if #kids ~= 1 then
+            return nil, string.format("Server/ holds %d folders, it should hold the plugin's one",
+                #kids)
+        end
+        local folder = "Server/" .. kids[1]
+        if not hasEntry(folder .. "/main.lua") then
+            return nil, folder .. " has no main.lua in it"
+        end
+        local client = nil
+        if seenTop["Client"] then
+            local zips = {}
+            for _, raw in ipairs(entries) do
+                if raw:match("^Client/[^/]+%.zip$") then zips[#zips + 1] = raw end
+            end
+            if #zips > 1 then
+                return nil, "Client/ holds more than one zip, it should hold the one client mod"
+            end
+            client = zips[1]
+        end
+        return { folder = folder, client = client }
+    end
+
+    if #topFiles > 0 or #topDirs ~= 1 then
+        return nil, "the zip should hold Server/<the plugin's folder>/, or be that folder. " ..
+            "It holds : " .. found()
+    end
+    local folder = topDirs[1]
+    if not hasEntry(folder .. "/main.lua") then
+        return nil, folder .. " has no main.lua in it"
+    end
+    return { folder = folder, client = nil }
+end
+M.layoutOf = layoutOf
+
+--- every path under `root`, the way layoutOf wants them. Depth and count are capped : a plugin is
+--- a handful of files, and a zip built to be enormous shouldn't tie the server up
+---@param root string
+---@return string[]
+local function entriesUnder(root)
+    local out = {}
+    local function walk(rel, depth)
+        if depth > 8 or #out > 2000 then return end
+        local base = rel == "" and root or (root .. "/" .. rel:sub(1, -2))
+        local ok, dirs = pcall(FS.ListDirectories, base)
+        if ok and type(dirs) == "table" then
+            for _, d in pairs(dirs) do
+                out[#out + 1] = rel .. d .. "/"
+                walk(rel .. d .. "/", depth + 1)
+            end
+        end
+        local okFiles, files = pcall(FS.ListFiles, base)
+        if okFiles and type(files) == "table" then
+            for _, f in pairs(files) do out[#out + 1] = rel .. f end
+        end
+    end
+    walk("", 1)
+    return out
+end
+
 -- WHERE A PLUGIN GOES -------------------------------------------------------------------------
 
 --- a folder name a plugin may be installed under, directly in Resources/Server : letters, digits,
@@ -272,29 +429,64 @@ end
 
 --- the staged copy takes the plugin's place, the one there goes to a backup folder, and if any of
 --- that fails everything goes back
+--- the tools an install from a release needs, and hasn't got
+---@return string[]
+local function missingTools()
+    return services_jobs.missingTools({ "curl",
+        services_jobs.isWindows() and "powershell" or "unzip" })
+end
+
+---@param missing string[]
+local function reportMissingTools(missing)
+    for _, tool in ipairs(missing) do
+        reply("update.toolMissing", {
+            action = services_lang.get("update.action.install"),
+            tool = tool,
+            hint = services_lang.get(string.format("update.tool.%s.%s", tool,
+                services_jobs.isWindows() and "windows" or "linux")),
+        }, true)
+    end
+end
+
 ---@param id string
 ---@param folder string
 ---@param staged string the finished copy, in the work directory
 ---@param version string?
-local function finishInstall(id, folder, staged, version)
+---@param stagedClient string? the client mod to put in Resources/Client, if the plugin has one
+local function finishInstall(id, folder, staged, version, stagedClient)
     local dir = services_jobs.workDir("plugins")
     local backup = string.format("%s/backup-%s-%d", dir, id, GetCurrentTime())
     FS.CreateDirectory(backup)
-    local ok, reason = services_jobs.swapIn({
+    local steps = {
         {
             current = services_jobs.resourcesServer() .. "/" .. folder,
             new = staged,
             saved = backup .. "/" .. folder,
         },
-    })
+    }
+    local clientName = nil
+    if stagedClient then
+        clientName = stagedClient:match("[^/]+$")
+        local clientDir = services_jobs.resourcesClient()
+        if not FS.Exists(clientDir) then FS.CreateDirectory(clientDir) end
+        steps[#steps + 1] = {
+            current = clientDir .. "/" .. clientName,
+            new = stagedClient,
+            saved = backup .. "/" .. clientName,
+        }
+    end
+    local ok, reason = services_jobs.swapIn(steps)
     if not ok then
         return reply("plugin.installFailed", { name = folder, reason = reason }, true)
     end
-    state().plugins[id] = { folder = folder, version = version, at = GetCurrentTime() }
+    state().plugins[id] = { folder = folder, version = version, client = clientName,
+        at = GetCurrentTime() }
     saveState()
     services_jobs.afterHotReload("plugins",
-        { dirs = { "staged", "extract" }, files = { "pkg.zip" } }, function()
+        { dirs = { "staged", "extract" }, files = { "pkg.zip", "release.json", "list.json" } },
+        function()
             reply("plugin.installed", { name = folder, backup = backup })
+            if clientName then reply("plugin.clientMod", { zip = clientName }) end
             reply("plugin.restartNeeded", { name = folder })
         end)
 end
@@ -323,6 +515,78 @@ local function installBuiltin(b)
     end })
 end
 
+--- downloads the release's zip, unpacks it, works out what shape it is, and swaps it in
+---@param e {id: string, name: string, repo: string}
+---@param release {tag: string, url: string}
+local function downloadRelease(e, release)
+    local curl = "curl -s -L --fail --max-time 300 -o pkg.zip " .. services_jobs.q(release.url)
+    services_jobs.run({ dir = "plugins", timeout = services_jobs.LONG_TIMEOUT, windows = {
+        "if exist extract rmdir /s /q extract",
+        "if exist pkg.zip del /q pkg.zip",
+        curl,
+        "if errorlevel 1 (echo download> job.done & exit /b)",
+        services_jobs.UNZIP_WINDOWS,
+        "if errorlevel 1 (echo extract> job.done & exit /b)",
+        "echo ok> job.done",
+    }, sh = {
+        "rm -rf extract pkg.zip",
+        "if ! " .. curl .. "; then echo download > job.done; exit 0; fi",
+        "mkdir extract",
+        "if ! unzip -q -o pkg.zip -d extract; then echo extract > job.done; exit 0; fi",
+        "echo ok > job.done",
+    }, onDone = function(status)
+        if status == "download" or status == "timeout" then
+            return reply("plugin.downloadFailed", { name = e.name }, true)
+        end
+        if status ~= "ok" then
+            return reply("plugin.extractFailed", { name = e.name }, true)
+        end
+        local dir = services_jobs.workDir("plugins")
+        local layout, why = layoutOf(entriesUnder(dir .. "/extract"))
+        if not layout then
+            return reply("plugin.badLayout", { name = e.name, found = tostring(why) }, true)
+        end
+        local folder = layout.folder:match("[^/]+$")
+        if not safeFolder(folder) then
+            return reply("plugin.badFolder", { folder = tostring(folder) }, true)
+        end
+        finishInstall(e.id, folder, dir .. "/extract/" .. layout.folder, release.tag,
+            layout.client and (dir .. "/extract/" .. layout.client) or nil)
+    end })
+end
+
+--- asks GitHub for the repository's latest release, then downloads it
+---@param e {id: string, name: string, repo: string}
+local function installRemote(e)
+    reply("plugin.installing", { name = e.name })
+    local api = string.format("https://api.github.com/repos/%s/releases/latest", e.repo)
+    local curl = "curl -s -L --fail --max-time 30 -H " ..
+        services_jobs.q("User-Agent: BeamJoy-Server") .. " -o release.json " ..
+        services_jobs.q(api)
+    services_jobs.run({ dir = "plugins", timeout = services_jobs.SHORT_TIMEOUT, windows = {
+        "if exist release.json del /q release.json",
+        curl,
+        "if errorlevel 1 (echo download> job.done) else (echo ok> job.done)",
+    }, sh = {
+        "rm -f release.json",
+        "if " .. curl .. "; then echo ok > job.done; else echo download > job.done; fi",
+    }, onDone = function(status)
+        if status ~= "ok" then
+            return reply("plugin.noRelease", { name = e.name }, true)
+        end
+        local file = io.open(services_jobs.workDir("plugins") .. "/release.json", "r")
+        local raw = file and file:read("*a")
+        if file then file:close() end
+        local ok, data = false, nil
+        if type(raw) == "string" and #raw > 0 then ok, data = pcall(utils_json.parse, raw) end
+        local release = ok and readRelease(data, e.repo) or nil
+        if not release then
+            return reply("plugin.noAsset", { name = e.name }, true)
+        end
+        downloadRelease(e, release)
+    end })
+end
+
 ---@param id string
 local function install(id)
     local key = normalizeId(id)
@@ -334,7 +598,16 @@ local function install(id)
             return installBuiltin(b)
         end
     end
-    reply("plugin.unknown", { id = tostring(id) }, true)
+    -- not one of BeamJoy's own : the list says which repository it comes from
+    local missing = missingTools()
+    if #missing > 0 then return reportMissingTools(missing) end
+    fetchList(function(entries)
+        if not entries then return reply("plugin.listFetchFailed", nil, true) end
+        local e = findEntry(entries, key)
+        if not e then return reply("plugin.unknown", { id = tostring(id) }, true) end
+        if not e.repo then return reply("plugin.noRelease", { name = e.name }, true) end
+        installRemote(e)
+    end)
 end
 
 -- COMMAND -------------------------------------------------------------------------------------
