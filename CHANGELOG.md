@@ -6,6 +6,27 @@ session memory, then kept up to date as work continued. Format loosely follows
 [Keep a Changelog](https://keepachangelog.com/). Server-side entries need separate deployment to
 the live server per the usual workflow: see each entry.
 
+## [Unreleased]
+
+Server build 2509. Server-side, needing a deploy and a restart.
+
+### Added
+
+- A console command that installs server plugins: `bj plugin list` shows what can be installed
+  and what is installed already, `bj plugin install <id>` installs one. The ids come from
+  beamjoy.net/plugins. The seven example plugins that ship inside BeamJoy are copied out of
+  `api/example/` with no network at all; anything else is taken from the first zip on its
+  repository's latest GitHub release. The copy that was there is kept in
+  `BeamJoyData/plugins/`, and if any part of the swap fails nothing changes. Console only: a
+  server plugin runs with the server's full rights, so it is not something a permission edit
+  hands out.
+
+### Changed
+
+- The updater's background job machinery moved into `services/jobs.lua`, shared with the
+  plugin installer. One job runs at a time across both, so an update reports busy while a
+  plugin install is running and the reverse.
+
 ## [2.2.0] - 2026-12-03
 
 Server build 2508, client build 2800. Server-side, needing a deploy and a restart : the startup

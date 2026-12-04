@@ -113,8 +113,10 @@ end
   `fn(pageId, action, values, by)` when they click one of its buttons.
 - `BJ.json`: the JSON encoder/decoder the helper uses (`BJ.json.stringify`, `BJ.json.parse`).
 
-Complete example plugins. To try one, copy its folder into `Resources/Server/`, next to
-`BeamJoyServer`, and restart the server.
+Complete example plugins. To try one, run `bj plugin install <id>` in the server console (the ids
+are on [beamjoy.net/plugins](https://beamjoy.net/plugins/), for example
+`bj plugin install bj-classes`) and restart the server. That copies the folder out of BeamJoy for
+you; copying it into `Resources/Server/` by hand, next to `BeamJoyServer`, does the same thing.
 
 - `example/BJLeaderboardExport/` writes every map's leaderboards (BeamMP accounts and nicknamed
   guests only) to `export/<map>.json` and rewrites them whenever a time changes.
@@ -1097,6 +1099,43 @@ it for the leaderboards.
   match your `id`. BeamJoy sends `BJAPI_Ready` once it has loaded. If your plugin starts after
   BeamJoy, it won't see that event, so send `server.info` yourself at start and treat the answer
   as "ready". Check that your handlers get a string (see [Security](#security)).
+
+## Getting your plugin installed
+
+A server owner installs a plugin from the server console:
+
+```
+bj plugin list              what can be installed, and what is installed already
+bj plugin install <id>      installs it, then the server needs a restart
+```
+
+The ids come from [beamjoy.net/plugins](https://beamjoy.net/plugins/). To get yours on that list,
+open a pull request against the site with your plugin's entry: a name, an author, a description, a
+category and your repository. BeamJoy only ever downloads from the repository the list names, over
+`https://`.
+
+Your plugin is taken from that repository's **latest GitHub release**, from the first `.zip` asset
+on it. The zip has to be one of two shapes:
+
+```
+Server/MyPlugin/main.lua         BeamJoy's own release layout. Client/<mod>.zip is optional :
+Client/myplugin.zip              it goes to Resources/Client, so every player downloads it
+
+MyPlugin/main.lua                or just the plugin's folder, on its own
+```
+
+Either way the folder lands at `Resources/Server/<the folder's name>/`, which is where a plugin has
+to be for `dofile` to find the helper. Its name must be letters, digits, `_` and `-` only.
+
+Anything else is refused, with what BeamJoy found instead, rather than guessed at: more than one
+folder under `Server/`, no `main.lua` in it, more than one zip under `Client/`, loose files at the
+top of the zip, or any path in the zip pointing outside itself.
+
+A reinstall replaces what is there. The copy it replaces is kept in
+`BeamJoyData/plugins/backup-<id>-<time>`, and if any part of the swap fails nothing changes.
+
+BeamJoy does not review what a plugin does, and being on the list is not a recommendation. See
+below.
 
 ## Security
 
