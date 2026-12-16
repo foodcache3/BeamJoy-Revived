@@ -85,6 +85,13 @@ local M = {
             label = "Johnson Valley",
             base = true,
             enabled = true,
+        },
+        -- 0.41's new map. Its folder is snowy_mountain, which is not what the game calls it
+        -- on screen, so the label is the one players will be looking for
+        snowy_mountain = {
+            label = "North Cascades",
+            base = true,
+            enabled = true,
         }
     }
 }

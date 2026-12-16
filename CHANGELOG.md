@@ -8,10 +8,12 @@ the live server per the usual workflow: see each entry.
 
 ## [Unreleased]
 
-Server build 2510. Server-side, needing a deploy and a restart.
+Server build 2511. Server-side, needing a deploy and a restart.
 
 ### Added
 
+- North Cascades, the map BeamNG 0.41 added, is available to switch to. The game's folder for
+  it is `snowy_mountain`, so it is listed under the name players see rather than that one
 - A console command that installs server plugins: `bj plugin list` shows what can be installed
   and what is installed already, `bj plugin install <id>` installs one. The ids come from
   beamjoy.net/plugins, read for now from the Cloudflare worker serving that site, since the
