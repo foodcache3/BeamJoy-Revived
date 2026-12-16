@@ -16,10 +16,8 @@
 local M = {
     dependencies = { "services_jobs", "services_lang", "services_consoleCommands" },
 
-    --- where the list lives. TEMPORARY : the plugins page isn't on beamjoy.net yet (both
-    --- /plugins/ and /plugins.json answer 404 there), so this points at the Cloudflare worker
-    --- serving it meanwhile. Put "https://beamjoy.net/plugins.json" back once the site ships
-    LIST_URL = "https://plugins-beamjoy-site.beamjoy-site.workers.dev/plugins.json",
+    --- where the list lives : the same entries beamjoy.net/plugins/ shows
+    LIST_URL = "https://beamjoy.net/plugins.json",
     --- the example plugins shipped inside BeamJoy, relative to this plugin's folder
     EXAMPLE_DIR = "/api/example",
     --- folders in Resources/Server a plugin may never be installed over

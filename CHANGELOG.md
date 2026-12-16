@@ -8,7 +8,7 @@ the live server per the usual workflow: see each entry.
 
 ## [Unreleased]
 
-Server build 2512, client build 2801. Server-side, needing a deploy and a restart.
+Server build 2513, client build 2801. Server-side, needing a deploy and a restart.
 
 ### Added
 
@@ -19,8 +19,7 @@ Server build 2512, client build 2801. Server-side, needing a deploy and a restar
   it is `snowy_mountain`, so it is listed under the name players see rather than that one
 - A console command that installs server plugins: `bj plugin list` shows what can be installed
   and what is installed already, `bj plugin install <id>` installs one. The ids come from
-  beamjoy.net/plugins, read for now from the Cloudflare worker serving that site, since the
-  page is not live yet. The seven example plugins that ship inside BeamJoy are copied out of
+  beamjoy.net/plugins. The seven example plugins that ship inside BeamJoy are copied out of
   `api/example/` with no network at all; anything else is taken from the first zip on its
   repository's latest GitHub release, which may be a whole server distribution with the
   plugin under `Resources/Server/`: everything beside `Resources/` is left alone, and the
