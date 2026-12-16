@@ -6,9 +6,10 @@ session memory, then kept up to date as work continued. Format loosely follows
 [Keep a Changelog](https://keepachangelog.com/). Server-side entries need separate deployment to
 the live server per the usual workflow: see each entry.
 
-## [Unreleased]
+## [2.3.0] - 2026-12-15
 
-Server build 2513, client build 2801. Server-side, needing a deploy and a restart.
+Server build 2513, client build 2801. Both sides change: deploy the server and `BJ.zip`, then
+restart.
 
 ### Added
 
