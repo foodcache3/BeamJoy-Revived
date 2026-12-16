@@ -84,6 +84,7 @@
     "beamjoy.window.login.error.invalidNickname": "That nickname isn't valid (2-24 characters, no { or })",
     "beamjoy.window.login.error.nicknameTaken": "Someone else is currently using that nickname",
     "beamjoy.window.login.error.notGuest": "Nicknames are only for guests : you're logged in to a BeamMP account, so your account name is used",
+    "beamjoy.window.login.error.disabled": "Nicknames are turned off on this server",
     "beamjoy.window.login.error.unknown": "Something went wrong, try again",
 
     // MAIN WINDOW
@@ -1085,6 +1086,8 @@
     "beamjoy.window.config.tabs.general.title": "General",
     "beamjoy.window.config.tabs.general.forceHud": "Force-enable BeamJoy HUD",
     "beamjoy.window.config.tabs.general.forceHud.tooltip": "Everyone gets the always-open, uncloseable window staff already get.",
+    "beamjoy.window.config.tabs.general.guestNicknames": "Guest nicknames",
+    "beamjoy.window.config.tabs.general.guestNicknames.tooltip": "Guests are asked for a nickname when they join and can change it with /nickname. When off, they play under their BeamMP guest name. A nickname already set stays until that guest leaves.",
     "beamjoy.window.config.tabs.general.raceEditor.title": "Race Editor",
     "beamjoy.window.config.tabs.general.raceEditor.authorshipRestriction": "Restrict editing to authors",
     "beamjoy.window.config.tabs.general.raceEditor.authorshipRestriction.tooltip": "Only staff and a race's own creator may edit or delete it.",

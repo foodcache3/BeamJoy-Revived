@@ -9,6 +9,16 @@
             <bj-toggle ng-model="$ctrl.data.ForceHud"></bj-toggle>
         </td>
     </tr>
+    <tr>
+        <td class="text-right">
+            <span title="{{'beamjoy.window.config.tabs.general.guestNicknames.tooltip'|translate}}">
+                {{"beamjoy.window.config.tabs.general.guestNicknames"|translate}}
+            </span>
+        </td>
+        <td>
+            <bj-toggle ng-model="$ctrl.data.GuestNicknames"></bj-toggle>
+        </td>
+    </tr>
 </table>
 <bj-accordion id="config-race-editor" ng-hide="!$ctrl.display.raceEditor">
     <accordion-title>

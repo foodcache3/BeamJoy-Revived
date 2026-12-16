@@ -8,10 +8,13 @@ the live server per the usual workflow: see each entry.
 
 ## [Unreleased]
 
-Server build 2511. Server-side, needing a deploy and a restart.
+Server build 2512, client build 2801. Server-side, needing a deploy and a restart.
 
 ### Added
 
+- A Guest nicknames switch in Configuration > General, on by default. When off, guests are
+  not asked for a nickname on joining, `/nickname` tells them nicknames are turned off, and
+  the Change nickname button is hidden. A nickname already set stays until that guest leaves
 - North Cascades, the map BeamNG 0.41 added, is available to switch to. The game's folder for
   it is `snowy_mountain`, so it is listed under the name players see rather than that one
 - A console command that installs server plugins: `bj plugin list` shows what can be installed

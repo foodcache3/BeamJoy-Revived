@@ -53,12 +53,20 @@ local function sanitizeNickname(nickname)
     return nickname
 end
 
+--- the host can turn guest nicknames off (Configuration > General). A nickname already taken
+--- stays until its guest leaves, so nobody's name changes part way through a race
+---@return boolean
+local function nicknamesOn()
+    return services_config.data.GuestNicknames ~= false
+end
+
 --- sets the sender's nickname (the login prompt, the "Change nickname" button, /nickname)
 ---@param ctxt BJSContext
 ---@param nickname any
----@return boolean ok, string result the nickname, or why not : "notGuest" / "invalidNickname" / "nicknameTaken"
+---@return boolean ok, string result the nickname, or why not : "disabled" / "notGuest" / "invalidNickname" / "nicknameTaken"
 local function setNickname(ctxt, nickname)
     -- guests only : an account's own name is already stable (direct request, accounts are back)
+    if not nicknamesOn() then return false, "disabled" end
     if not ctxt.sender.guest then return false, "notGuest" end
     local clean = sanitizeNickname(nickname)
     if not clean then return false, "invalidNickname" end
@@ -93,12 +101,13 @@ local function setNickname(ctxt, nickname)
     return true, clean
 end
 
---- the client asks before showing the nickname prompt : only guests get it (its caches, which
+--- the client asks before showing the nickname prompt : only guests get it, and only while
+--- the host has nicknames on (its caches, which
 --- carry the same flag, only come after the prompt)
 ---@param ctxt BJSContext
 local function identityCheck(ctxt)
     if not ctxt.sender then return end
-    communications_tx.sendToPlayer(ctxt.senderID, "identityGuest", ctxt.sender.guest == true)
+    communications_tx.sendToPlayer(ctxt.senderID, "identityGuest", ctxt.sender.guest == true and nicknamesOn())
 end
 
 ---@param ctxt BJSContext
@@ -257,7 +266,8 @@ local function chatNickname(ctxt, args, command)
             :var({ nickname = (result:gsub("%%", "%%%%")) }))
     end
     local key = ({ notGuest = "chat.command.nickname.notGuest",
-        nicknameTaken = "chat.command.nickname.taken" })[result] or "chat.command.nickname.invalid"
+        nicknameTaken = "chat.command.nickname.taken",
+        disabled = "chat.command.nickname.disabled" })[result] or "chat.command.nickname.invalid"
     services_chat.directSend(ctxt.senderID,
         services_lang.get(key, ctxt.sender.lang)
         :var({ min = M.NICKNAME_MIN, max = M.NICKNAME_MAX }),

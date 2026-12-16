@@ -72,7 +72,12 @@ angular.module("beamjoy").component("bjMainYou", {
             this.welcomeEnabled = !!(data && data.settings && data.settings.enabled);
         });
 
+        // only while the host has guest nicknames on (Config > General)
+        this.nicknamesEnabled = true;
+        on("BJGuestNicknames", (_, enabled) => (this.nicknamesEnabled = enabled !== false));
+
         this.$onInit = () => {
+            beamjoyStore.send("BJRequestGuestNicknames");
             beamjoyStore.send("BJDeliveryLeaderboardRequest");
             beamjoyStore.send("BJRequestIntroPanelData");
             beamjoyStore.send("BJRequestPursuitStats");

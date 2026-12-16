@@ -12,6 +12,7 @@ local function onInit()
     beamjoy_communications_ui.addHandler("BJRequestWhitelistData", M.sendWhitelistToUI)
     beamjoy_communications_ui.addHandler("BJRequestCoreData", M.sendCoreToUI)
     beamjoy_communications_ui.addHandler("BJRequestBroadcastsData", M.sendBroadcastToUI)
+    beamjoy_communications_ui.addHandler("BJRequestGuestNicknames", M.sendGuestNicknamesToUI)
 end
 
 ---@param req RequestAuthorization
@@ -45,6 +46,7 @@ local function retrieveCache(caches)
         M.sendModelBlacklistToUI()
         M.sendWhitelistToUI()
         M.sendBroadcastToUI()
+        M.sendGuestNicknamesToUI()
         -- proactive, not request-gated like sendConfigToUI (BJRequestConfigData/BJSendConfigData,
         -- only ever fetched by the admin-only General config tab) : the race browse list filter and
         -- canManage/canEdit checks need these values on every client, not just whoever happens to
@@ -62,12 +64,19 @@ local function retrieveCache(caches)
     end
 end
 
+--- the main window's "Change nickname" button : pushed on every cache update, and asked for
+--- when the window mounts (it can mount after the push)
+local function sendGuestNicknamesToUI()
+    beamjoy_communications_ui.send("BJGuestNicknames", M.data.GuestNicknames ~= false)
+end
+
 local function sendConfigToUI()
     beamjoy_communications_ui.send("BJSendConfigData", {
         AllowClientMods = M.data.AllowClientMods,
         RaceAuthorshipRestriction = M.data.RaceAuthorshipRestriction,
         RaceEditorShowOnlyEditable = M.data.RaceEditorShowOnlyEditable,
         ForceHud = M.data.ForceHud,
+        GuestNicknames = M.data.GuestNicknames ~= false,
         -- real root cause of "toggling Freeroam/Voting settings visually reverts itself": both
         -- accordions' own $on("BJSendConfigData", ...) handlers fall back to `data.Freeroam || {}`
         -- / `data.Voting || {}` whenever their own key is missing from this payload, silently
@@ -131,5 +140,6 @@ M.sendModelBlacklistToUI = sendModelBlacklistToUI
 M.sendWhitelistToUI = sendWhitelistToUI
 M.sendCoreToUI = sendCoreToUI
 M.sendBroadcastToUI = sendBroadcastToUI
+M.sendGuestNicknamesToUI = sendGuestNicknamesToUI
 
 return M

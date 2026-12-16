@@ -178,6 +178,8 @@ local M = {
             ExperimentalTyres = false,
         },
         ForceHud = true,
+        -- guests get the nickname prompt on joining and can use /nickname (services/identity.lua)
+        GuestNicknames = true,
         Voting = {
             MapVoteThresholdPercent = 51,
             MapVoteTimeout = 30,
@@ -406,6 +408,8 @@ local function onBJRequestCache(caches, targetID)
         -- every racer's HUD shows a tow's time and the lane's tolerance
         RacePits = M.data.RacePits,
         ForceHud = M.data.ForceHud,
+        -- every guest's client hides its "Change nickname" button when it's off
+        GuestNicknames = M.data.GuestNicknames,
     }
     if targetID and services_permissions.hasAllPermissions(targetID,
             BJ_PERMISSIONS.SetConfig) then
@@ -435,7 +439,7 @@ local function sanitizeConfigValue(key, value)
         return nil, "AllowClientMods has been disabled and can no longer be changed"
     elseif key == "AllowWalking" or
         key == "RaceAuthorshipRestriction" or key == "RaceEditorShowOnlyEditable" or
-        key == "ForceHud" then
+        key == "ForceHud" or key == "GuestNicknames" then
         if type(value) ~= "boolean" then return nil, "Value must be a boolean" end
     elseif key == "DefaultGroup" then
         if type(value) ~= "string" then
