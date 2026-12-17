@@ -784,13 +784,26 @@ end
 ---@param ctxt BJSContext
 ---@param plugin string
 ---@param action string a button's id
-local function onConfigAction(ctxt, plugin, action)
+---@param values table? the tab as it is on their screen, saved or not : a button can act on what
+---was just typed ("Add" next to a name box) without a Save first. Checked like a save ; secrets
+---are left out (every plugin gets the event), a missing or bad value is the saved one
+local function onConfigAction(ctxt, plugin, action, values)
     if not ctxt.sender or type(plugin) ~= "string" or not M.configTabs[plugin] then return end
     if not canEditConfig(ctxt.senderID) then return end
-    local o = optionsById(M.configTabs[plugin].sections)[action]
+    local options = optionsById(M.configTabs[plugin].sections)
+    local o = options[action]
     if not o or o.type ~= "button" then return end
+    local saved = configOf(plugin)
+    local shown = {}
+    for oid, opt in pairs(options) do
+        if opt.type ~= "button" and not opt.secret then
+            local v = type(values) == "table" and valueFor(opt, values[oid]) or nil
+            if v == nil then v = saved[oid] end
+            shown[oid] = v
+        end
+    end
     if services_api then
-        services_api.configAction(plugin, action, { id = ctxt.senderID, name = ctxt.sender.playerName })
+        services_api.configAction(plugin, action, { id = ctxt.senderID, name = ctxt.sender.playerName }, shown)
     end
 end
 

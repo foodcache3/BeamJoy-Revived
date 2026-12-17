@@ -15,7 +15,7 @@
 local M = {
     dependencies = { "services_core", "services_maps", "services_races", "services_players",
         "services_identity", "services_permissions", "services_environment", "services_clockSync", "services_racePhases",
-        "services_vehicles", "dao_activity", "communications_tx" },
+        "services_vehicles", "dao_activity", "communications_tx", "communications_rx" },
 
     API_VERSION = 1,
     --- this server run's own id : a plugin seeing another knows BeamJoy started again
@@ -1032,6 +1032,90 @@ M.methods["players.distance"] = function(params)
         distance = services_vehicles.distanceBetweenPlayers(a.playerID, b.playerID) }
 end
 
+--- a method's answer that comes later : it called ctx.respond itself, or will
+M.LATER = {}
+
+-- how long a player's game has to say what its car reads before the answer is "not known"
+local READINGS_WAIT_MS = 2000
+---@type table<integer, {token: string, deadline: integer, waiting: function[]}> player ID -> the question out
+M.pendingReadings = {}
+
+---@param v any
+---@param max number
+---@return number?
+local function reading(v, max)
+    if type(v) ~= "number" or v ~= v or v < 0 or v > max then return nil end
+    return math.floor(v * 100 + .5) / 100
+end
+
+--- what players.readings answers, from what the player's game said (checked : it's the client's)
+---@param playerID integer
+---@param data any
+---@return table
+local function readingsOut(playerID, data)
+    if data == nil then return { playerId = playerID, known = false } end
+    if type(data) ~= "table" then return { playerId = playerID, known = true, inVehicle = false } end
+    local out = {
+        playerId = playerID,
+        known = true,
+        inVehicle = true,
+        model = type(data.model) == "string" and #data.model <= 64 and data.model or nil,
+        height = reading(data.height, 100000),
+        speed = reading(data.speed, 10000),
+        distance = reading(data.distance, 1e9),
+        airborne = data.airborne == true,
+    }
+    if out.speed then out.kmh = math.floor(out.speed * 3.6 * 100 + .5) / 100 end
+    if type(data.air) == "table" then
+        out.air = {
+            seconds = reading(data.air.seconds, 1e6),
+            distance = reading(data.air.distance, 1e6),
+            maxHeight = reading(data.air.maxHeight, 100000),
+            landed = data.air.landed ~= false,
+        }
+    end
+    return out
+end
+
+---@param playerID integer
+---@param data any nil : no answer
+local function finishReadings(playerID, data)
+    local q = M.pendingReadings[playerID]
+    if not q then return end
+    M.pendingReadings[playerID] = nil
+    local result = readingsOut(playerID, data)
+    for _, respond in ipairs(q.waiting) do respond(true, result) end
+end
+
+--- the player's game answering a readingsRequest (beamjoy/readings.lua)
+---@param ctxt BJSContext
+---@param token any
+---@param data table|false what the car reads, false when they're not in a car of their own
+local function onReadings(ctxt, token, data)
+    local q = M.pendingReadings[ctxt.senderID]
+    if not q or q.token ~= token then return end
+    finishReadings(ctxt.senderID, data or false)
+end
+
+--- what a player's own car reads now, as their game measures it : its height above the ground
+--- under it, its speed, the distance it has covered, and its current or last jump. Answered once
+--- their game replies (2 s at most : `known` false then). One question per player at a time,
+--- however many plugins ask
+M.methods["players.readings"] = function(params, ctx)
+    local player, err = playerParam(params.playerId)
+    if not player then return nil, "badParams", err end
+    if not ctx.respond then return nil, "internal", "no way to answer later" end
+    local id = player.playerID
+    local q = M.pendingReadings[id]
+    if not q then
+        q = { token = UUID(), deadline = services_clockSync.nowMs() + READINGS_WAIT_MS, waiting = {} }
+        M.pendingReadings[id] = q
+        communications_tx.sendToPlayer(id, "readingsRequest", q.token)
+    end
+    q.waiting[#q.waiting + 1] = ctx.respond
+    return M.LATER
+end
+
 --- a player's car(s) ghosted : no collisions, and see-through for everyone. The same thing staff
 --- do from the player list's vehicle row, and the same mechanism (services/players.lua's setGhost
 --- - the owner's own client applies it off the player cache, since a ghost belongs to the client
@@ -1775,12 +1859,15 @@ local function onRequest(raw)
     local params = type(req.params) == "table" and req.params or {}
     local ctx = {
         plugin = type(req.from) == "string" and req.from:find("^[%w_%-]+$") and #req.from <= 64 and req.from or nil,
+        -- for a method that answers later (it returns M.LATER)
+        respond = respond,
     }
     local ran, result, code, why = pcall(method, params, ctx)
     if not ran then
         LogError(string.format("[BJ api] %s failed : %s", req.method, tostring(result)))
         return respond(false, { code = "internal", message = tostring(result) })
     end
+    if result == M.LATER then return end
     if result == nil then
         return respond(false, { code = code or "internal", message = why })
     end
@@ -2119,8 +2206,9 @@ end
 ---@param plugin string
 ---@param action string the button's id
 ---@param by {id: integer, name: string}
-function M.configAction(plugin, action, by)
-    emit("ConfigAction", { plugin = plugin, action = action, by = by })
+---@param values table? the tab as it was on their screen, secrets left out (services/pluginUi.lua)
+function M.configAction(plugin, action, by, values)
+    emit("ConfigAction", { plugin = plugin, action = action, by = by, values = values or {} })
 end
 
 --- a player opened one of a plugin's pages (its side panel or its tab)
@@ -2157,6 +2245,7 @@ local function onInit()
     M.instance = UUID()
     _G._BJSApiRequest = onRequest
     MP.RegisterEvent(REQUEST_EVENT, "_BJSApiRequest")
+    communications_rx.addHandler("readings", onReadings)
 end
 
 local function onUpdate()
@@ -2189,6 +2278,14 @@ local function onUpdate()
             if now >= q.deadline then late[#late + 1] = id end
         end
         for _, id in ipairs(late) do finishHook(id, true) end
+    end
+    if next(M.pendingReadings) then
+        local now = services_clockSync.nowMs()
+        local late = {}
+        for id, q in pairs(M.pendingReadings) do
+            if now >= q.deadline then late[#late + 1] = id end
+        end
+        for _, id in ipairs(late) do finishReadings(id, nil) end
     end
 end
 

@@ -82,6 +82,11 @@ local function finalizeCommunication(id)
         return LogWarn(string.format("Event %s from player %d : invalid data", tostring(comm.key), comm.senderID))
     end
     local ctxt = InitContext(comm.senderID)
+    -- connected before BeamJoy (re)loaded : registered now, with the checks a join gets, rather
+    -- than every event of theirs dropped below (services/players.lua's adopt)
+    if not ctxt.sender and services_players.adopt(comm.senderID) then
+        ctxt = InitContext(comm.senderID)
+    end
     -- Hardening : many handlers check permissions as `ctxt.sender and not hasAllPermissions(...)`,
     -- which lets everything through when the sender isn't a known player. A player's messages
     -- only ever arrive once they're registered (on connecting), so anything else is dropped here,

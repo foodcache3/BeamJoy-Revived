@@ -42,7 +42,8 @@ angular.module("beamjoy").component("bjConfigPlugin", {
             this.holder = { plugins: { [this.plugin]: angular.copy(saved) } };
         };
         this.action = (option) => {
-            const run = () => beamjoyStore.send("BJPluginConfigAction", [this.plugin, option.id]);
+            // the tab as it is now, saved or not : a button can use what was just typed
+            const run = () => beamjoyStore.send("BJPluginConfigAction", [this.plugin, option.id, angular.copy(values())]);
             if (option.confirm) beamjoyConfirm.ask(option.confirm, run);
             else run();
         };

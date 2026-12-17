@@ -36,8 +36,10 @@ angular.module("beamjoy").component("bjMain", {
         // Pages from the server's plugins (the plugin API's pages.* : beamjoy/pluginPages.lua
         // hands them over, cmps/pluginPage draws them). A page is a rail button opening its own
         // panel, a tab of the full window (before Settings), or both ; its panel / tab id is
-        // "p:<plugin>/<page>". A few at most, so the rail stays a rail
-        const MAX_RAIL_PAGES = 4;
+        // "p:<plugin>/<page>". Up to two sit on the rail ; more go on a shelf instead, one
+        // "Plugins" rail button opening a panel that lists them, so the rail stays a rail
+        const MAX_RAIL_PAGES = 12;
+        const RAIL_PAGES_BEFORE_SHELF = 2;
         const MAX_FULL_PAGES = 6;
         // the icons a plugin can name, in the rail's own stroke style (any other name : the plug)
         const PAGE_ICONS = {
@@ -62,6 +64,7 @@ angular.module("beamjoy").component("bjMain", {
         };
         this.pages = [];
         this.railPages = [];
+        this.shelved = false;
         this.fullPages = [];
         this.isPage = (id) => typeof id === "string" && id.startsWith("p:");
         this.pageOf = (id) => (this.isPage(id) ? this.pages.find((p) => p.panel === id) || null : null);
@@ -81,10 +84,12 @@ angular.module("beamjoy").component("bjMain", {
                 list.sort((a, b) => (a.order || 0) - (b.order || 0) || (a.seq || 0) - (b.seq || 0));
                 this.pages = list;
                 this.railPages = list.filter((p) => p.where !== "full").slice(0, MAX_RAIL_PAGES);
+                this.shelved = this.railPages.length > RAIL_PAGES_BEFORE_SHELF;
                 this.fullPages = list.filter((p) => p.where !== "rail").slice(0, MAX_FULL_PAGES);
                 this.FULL_TABS = BASE_TABS.slice(0, -1).concat(this.fullPages.map((p) => p.panel), ["settings"]);
                 // a page that went away while open
                 if (this.isPage(this.panel) && !this.railPages.some((p) => p.panel === this.panel)) this.panel = null;
+                if (this.panel === "plugins" && !this.shelved) this.panel = null;
                 if (this.isPage(this.fullTab) && !this.FULL_TABS.includes(this.fullTab)) this.fullTab = "home";
             });
         });
@@ -105,8 +110,10 @@ angular.module("beamjoy").component("bjMain", {
         // a page only on the rail has no full window tab to open
         this.canOpenFull = () => {
             const page = this.pageOf(this.panel);
-            return page ? page.where !== "rail" : this.panel !== "vote";
+            return page ? page.where !== "rail" : this.panel !== "vote" && this.panel !== "plugins";
         };
+        // a page on the shelf : the Plugins rail button stands for it
+        this.onShelf = (id) => this.shelved && this.isPage(id) && this.railPages.some((p) => p.panel === id);
         this.tabLabel = (tab) => {
             const page = this.pageOf(tab);
             return page ? page.title : translate(`beamjoy.window.main.full.tabs.${tab}`);
@@ -291,7 +298,7 @@ angular.module("beamjoy").component("bjMain", {
         this.padLevel = "rail";
         this.railCursor = "now";
         const PAD_CLASS = "bjr-pad-focus";
-        const PANEL_IDS = ["now", "play", "crew", "players", "vote", "settings"];
+        const PANEL_IDS = ["now", "play", "crew", "players", "vote", "settings", "plugins"];
         const SELECTOR =
             'button, a[href], input[type="range"], input[type="text"], input[type="number"], md-select, [ng-click]';
         let padEl = null;
@@ -545,7 +552,7 @@ angular.module("beamjoy").component("bjMain", {
         const toRail = () => {
             setPadEl(null);
             this.padLevel = "rail";
-            if (this.panel) this.railCursor = this.panel;
+            if (this.panel) this.railCursor = this.onShelf(this.panel) ? "plugins" : this.panel;
         };
         const moveRail = (step) => {
             const ids = railIds();

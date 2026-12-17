@@ -194,6 +194,10 @@ public static class BJConsoleInput {
     public static extern bool WriteConsoleInput(IntPtr hConsoleInput, INPUT_RECORD[] lpBuffer, uint nLength, out uint lpNumberOfEventsWritten);
     [DllImport("kernel32.dll", SetLastError = true)]
     public static extern IntPtr GetStdHandle(int nStdHandle);
+    [DllImport("kernel32.dll", SetLastError = true, CharSet = CharSet.Unicode)]
+    public static extern IntPtr CreateFile(string name, uint access, uint share, IntPtr security, uint disposition, uint flags, IntPtr template);
+    [DllImport("kernel32.dll", SetLastError = true)]
+    public static extern bool CloseHandle(IntPtr h);
 
     const int STD_INPUT_HANDLE = -10;
     const ushort KEY_EVENT = 0x0001;
@@ -214,6 +218,25 @@ public static class BJConsoleInput {
         [FieldOffset(4)] public KEY_EVENT_RECORD KeyEvent;
     }
 
+    const uint ENHANCED_KEY = 0x0100;
+    // more than anyone types on one console line
+    const int CLEAR_BACKSPACES = 512;
+
+    // one key press : down then up
+    static void Key(System.Collections.Generic.List<INPUT_RECORD> records, ushort vk, ushort scan, char c, uint state) {
+        foreach (bool isDown in new[] { true, false }) {
+            var r = new INPUT_RECORD();
+            r.EventType = KEY_EVENT;
+            r.KeyEvent.bKeyDown = isDown;
+            r.KeyEvent.wRepeatCount = 1;
+            r.KeyEvent.wVirtualKeyCode = vk;
+            r.KeyEvent.wVirtualScanCode = scan;
+            r.KeyEvent.UnicodeChar = c;
+            r.KeyEvent.dwControlKeyState = state;
+            records.Add(r);
+        }
+    }
+
     public static void SendLine(uint pid, string text) {
         // AttachConsole fails with ERROR_ACCESS_DENIED (5) if this process is already attached
         // to a console of its own (which it is here, inherited from being launched via
@@ -221,27 +244,22 @@ public static class BJConsoleInput {
         FreeConsole();
         if (!AttachConsole(pid)) throw new Exception("AttachConsole failed, error " + Marshal.GetLastWin32Error());
         try {
-            IntPtr h = GetStdHandle(STD_INPUT_HANDLE);
-            string full = text + "\r\n";
-            var records = new INPUT_RECORD[full.Length * 2];
-            int i = 0;
-            foreach (char c in full) {
-                var down = new INPUT_RECORD();
-                down.EventType = KEY_EVENT;
-                down.KeyEvent.bKeyDown = true;
-                down.KeyEvent.wRepeatCount = 1;
-                down.KeyEvent.UnicodeChar = c;
-                records[i++] = down;
-
-                var up = new INPUT_RECORD();
-                up.EventType = KEY_EVENT;
-                up.KeyEvent.bKeyDown = false;
-                up.KeyEvent.wRepeatCount = 1;
-                up.KeyEvent.UnicodeChar = c;
-                records[i++] = up;
-            }
+            // CONIN$ is the input of the console just attached to ; the std handle can still be
+            // this process's own, redirected one, which goes nowhere
+            IntPtr conin = CreateFile("CONIN$", 0xC0000000, 3, IntPtr.Zero, 3, 0, IntPtr.Zero);
+            bool opened = conin != IntPtr.Zero && conin != new IntPtr(-1);
+            IntPtr h = opened ? conin : GetStdHandle(STD_INPUT_HANDLE);
+            var records = new System.Collections.Generic.List<INPUT_RECORD>();
+            // whatever is already typed on the console's line would otherwise be sent in front of
+            // the command ("bj mareloadmods"). The server's line editor (lionkor/commandline, read
+            // with _getch) moves to the end on End, which _getch only reports as 0xE0 0x4F when
+            // the key is flagged enhanced and carries its scan code, then backspaces it all away
+            Key(records, 0x23, 0x4F, '\0', ENHANCED_KEY);
+            for (int n = 0; n < CLEAR_BACKSPACES; n++) Key(records, 0x08, 0x0E, '\b', 0);
+            foreach (char c in text + "\r\n") Key(records, 0, 0, c, 0);
             uint written;
-            WriteConsoleInput(h, records, (uint)records.Length, out written);
+            WriteConsoleInput(h, records.ToArray(), (uint)records.Count, out written);
+            if (opened) CloseHandle(conin);
         } finally {
             FreeConsole();
         }

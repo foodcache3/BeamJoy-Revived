@@ -50,8 +50,8 @@ local function onInit()
     beamjoy_communications_ui.addHandler("BJPluginConfigSave", function(plugin, values)
         beamjoy_communications.send("pluginConfigSave", plugin, values)
     end)
-    beamjoy_communications_ui.addHandler("BJPluginConfigAction", function(plugin, action)
-        beamjoy_communications.send("pluginConfigAction", plugin, action)
+    beamjoy_communications_ui.addHandler("BJPluginConfigAction", function(plugin, action, values)
+        beamjoy_communications.send("pluginConfigAction", plugin, action, values)
     end)
 end
 

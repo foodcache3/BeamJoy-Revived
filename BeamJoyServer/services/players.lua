@@ -130,6 +130,31 @@ local function onPlayerConnecting(playerID)
     M.pending[playerName] = nil
 end
 
+--- A player BeamMP has connected but BeamJoy has no record of : BeamJoy loaded (or reloaded) after
+--- they joined, so onPlayerAuth and onPlayerConnecting never ran for them. Every event of theirs
+--- was then dropped as an unknown player's : no answer to the guest check, no caches, no chat
+--- (direct report : "it treated me as a guest and I couldn't use chat"). Registers them from what
+--- BeamMP knows, with the same ban and whitelist checks a join gets ; a refused player is dropped.
+---@param playerID integer
+---@return BJSPlayer?
+local function adopt(playerID)
+    local playerName = MP.GetPlayerName(playerID)
+    if type(playerName) ~= "string" or #playerName == 0 then return nil end
+    if M.players[playerName] then return M.players[playerName] end
+    local guest = MP.IsPlayerGuest(playerID) == true
+    local identifiers = MP.GetPlayerIdentifiers(playerID)
+    local returnCode = onPlayerAuth(playerName, nil, guest, type(identifiers) == "table" and identifiers or {})
+    if returnCode and returnCode ~= 2 then
+        MP.DropPlayer(playerID, type(returnCode) == "string" and returnCode or nil)
+        return nil
+    end
+    onPlayerConnecting(playerID)
+    LogWarn(string.format("%s (ID %d) was connected before BeamJoy knew of them : registered now",
+        playerName, playerID))
+    return M.players[playerName]
+end
+M.adopt = adopt
+
 ---@param playerID integer
 local function onPlayerJoining(playerID)
     -- nothing to do now

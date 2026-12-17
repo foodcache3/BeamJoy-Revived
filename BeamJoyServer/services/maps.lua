@@ -423,7 +423,11 @@ local function switchMap(ctxt, newMapName, onComplete)
         return
     elseif not M.data[newMapName] or currentMapName == newMapName then
         return
+    elseif M.switchingTo then
+        -- one switch at a time : the map only changes once the countdown is over (finishProcess)
+        return
     end
+    M.switchingTo = newMapName
 
     local currentMap = M.data[currentMapName]
     local newMap = M.data[newMapName]
@@ -438,6 +442,7 @@ local function switchMap(ctxt, newMapName, onComplete)
     local maxPlayers = services_core.data.MaxPlayers
     MP.Set(MP.Settings.MaxPlayers, 0)
     local complete = function()
+        M.switchingTo = nil
         MP.Set(MP.Settings.MaxPlayers, maxPlayers)
         if onComplete then onComplete() end
     end
@@ -455,9 +460,13 @@ local function switchMap(ctxt, newMapName, onComplete)
         M.modsCache = generateCache()
         dao_maps.saveModsCache(M.modsCache)
     end
-    services_core.setMap(newMapName)
 
     local finishProcess = function()
+        -- the map changes here, with every service's data, not when the countdown starts : the
+        -- services only load the new map's data on onMapChanged, so a save during the countdown
+        -- (a race edited, a time set) wrote the old map's whole list into the new map's file
+        -- (direct report : West Coast's races replaced by North Cascades' after `bj map west`)
+        services_core.setMap(newMapName)
         -- Always fires now (previously only for a non-modded switch, via the OTHER branch this
         -- used to have). The modded-switch branch used to call exit() right after its own
         -- onMapChangedWithReboot hook, so activityConfig/races/hunter's own onMapChanged listeners

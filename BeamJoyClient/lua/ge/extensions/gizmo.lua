@@ -74,7 +74,20 @@ local function onDrag()
     end
 end
 
+--- The T key (bjEditorToolSwitch) lives in an action map of its own, on only while a gizmo is
+--- shown : in the game's Global map it took T from every vehicle, and the car crusher's and the
+--- forklift's own T buttons stopped working (direct report). Highest priority while on, so a
+--- vehicle's T can't take it back from an editor.
+local EDITOR_KEYS = "BeamJoyEditor"
+local editorKeysOn = false
+local function syncEditorKeys()
+    if M.state == editorKeysOn then return end
+    editorKeysOn = M.state
+    if editorKeysOn then pushActionMapHighestPriority(EDITOR_KEYS) else popActionMap(EDITOR_KEYS) end
+end
+
 local function onUpdate()
+    syncEditorKeys()
     if M.state then
         debugDrawer:drawAxisGizmo()
         editor.updateAxisGizmo(nop, function()
@@ -185,6 +198,10 @@ end
 
 M.onInit = onInit
 M.onUpdate = onUpdate
+M.onExtensionUnloaded = function()
+    if editorKeysOn then popActionMap(EDITOR_KEYS) end
+    editorKeysOn = false
+end
 
 M.show = show
 M.hide = hide

@@ -6,6 +6,47 @@ session memory, then kept up to date as work continued. Format loosely follows
 [Keep a Changelog](https://keepachangelog.com/). Server-side entries need separate deployment to
 the live server per the usual workflow: see each entry.
 
+## [Unreleased]
+
+Server build 2514, client build 2802. Both sides change: deploy the server and `BJ.zip`, then
+restart.
+
+### Added
+
+- `bj plugin remove <id>` in the server console takes out a plugin that `bj plugin install` put
+  there. Its folder, and its client mod if it has one, are moved to `BeamJoyData/plugins/`, not
+  deleted. It keeps running until the server restarts. A plugin copied in by hand is never touched
+- The North Cascades races are bundled: Alpine Hillclimb, Riverbed Sprint and Lumberjack Loop, each
+  both ways. A server that already has a race with one of those names keeps its own
+- Plugin API: `players.readings` gives a player's own car's height above the ground, speed,
+  distance covered, and its current or last jump (time in the air, distance, highest point), as
+  their game measures it. A method can now answer later, which this one does
+- Plugin API: a config tab button click carries the tab's values as they are on screen, saved or
+  not (`values` on `ConfigAction`, the third argument of `BJ.onConfigAction`)
+- BJClasses example: classes are added from a name box and removed with a button beside each, in
+  its config tab. The list is kept in `classes.json` in the plugin's folder
+
+### Changed
+
+- With more than two plugin pages, the main window's rail shows one Plugins button that opens a
+  list of them, instead of a button each
+- The T key (transform tool) only works while an editor's transform tool is up, so vehicles that
+  use T themselves, like the car crusher and the forklift, work again
+
+### Fixed
+
+- Switching maps could save the old map's races under the new map's name: anything saved during
+  the 10 second countdown (a race time, an edit) went to the new map's file. The map now changes
+  when the countdown ends, when the data reloads, and a second switch during the countdown is
+  refused
+- A player who connected while BeamJoy was starting or reloading was treated as a guest with chat
+  off, because the server ignored everything their game sent. The server now registers them on
+  their first message
+- The game could stop loading BeamJoy's windows after the login prompt if BeamJoy reloaded at that
+  moment
+- A modded map switch clears whatever is typed in the server console before it sends
+  `reloadmods`, so the two no longer run together
+
 ## [2.3.0] - 2026-12-15
 
 Server build 2513, client build 2801. Both sides change: deploy the server and `BJ.zip`, then

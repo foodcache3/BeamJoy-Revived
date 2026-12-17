@@ -683,22 +683,90 @@ local function install(id)
     end)
 end
 
+-- REMOVE --------------------------------------------------------------------------------------
+
+--- takes out a plugin this server installed : its folder, and its client mod if it has one, go to
+--- a backup folder in BeamJoyData/plugins, never straight to the bin. Only what the state file
+--- says BeamJoy put there, so a plugin someone copied in by hand, or BeamJoy itself, is never
+--- touched. The plugin keeps running until the server restarts
+---@param id string
+local function remove(id)
+    local key = normalizeId(id)
+    local recordedId, info = nil, nil
+    for recorded, i in pairs(state().plugins) do
+        if normalizeId(recorded) == key and type(i) == "table" then
+            recordedId, info = recorded, i
+            break
+        end
+    end
+    if not info then return reply("plugin.notInstalled", { id = tostring(id) }, true) end
+    local folder = info.folder
+    if not safeFolder(folder) then
+        return reply("plugin.badFolder", { folder = tostring(folder) }, true)
+    end
+    if info.client ~= nil and not safeClientZip(info.client) then
+        return reply("plugin.badClientZip", { zip = tostring(info.client) }, true)
+    end
+
+    local backup = string.format("%s/remove-%s-%d", services_jobs.workDir("plugins"),
+        tostring(recordedId):gsub("[^%w_%-]", ""), GetCurrentTime())
+    local moves = {}
+    local serverPath = services_jobs.resourcesServer() .. "/" .. folder
+    if FS.Exists(serverPath) then
+        moves[#moves + 1] = { from = serverPath, to = backup .. "/" .. folder }
+    end
+    local clientPath = info.client and (services_jobs.resourcesClient() .. "/" .. info.client)
+    if clientPath and FS.Exists(clientPath) then
+        moves[#moves + 1] = { from = clientPath, to = backup .. "/" .. info.client, client = true }
+    end
+
+    if #moves > 0 then
+        FS.CreateDirectory(backup)
+        for i, m in ipairs(moves) do
+            if not services_jobs.move(m.from, m.to) then
+                -- put back what already moved, so a failure changes nothing
+                local clean = true
+                for j = i - 1, 1, -1 do
+                    if not services_jobs.move(moves[j].to, moves[j].from) then clean = false end
+                end
+                return reply(clean and "plugin.removeFailed" or "plugin.removeFailedDirty", {
+                    name = folder, reason = m.from, backup = backup,
+                }, true)
+            end
+        end
+    end
+
+    state().plugins[recordedId] = nil
+    saveState()
+    if #moves == 0 then
+        return reply("plugin.removedAlreadyGone", { name = folder })
+    end
+    reply("plugin.removed", { name = folder, backup = backup })
+    for _, m in ipairs(moves) do
+        if m.client then reply("plugin.clientModRemoved", { zip = info.client }) end
+    end
+    reply("plugin.restartToStop", { name = folder })
+end
+M.remove = remove
+
 -- COMMAND -------------------------------------------------------------------------------------
 
 ---@param args string[]
 local function command(args)
     local arg = args[1] and args[1]:lower()
-    if arg ~= "list" and arg ~= "install" then
+    if arg ~= "list" and arg ~= "install" and arg ~= "remove" then
         return reply("plugin.usage", nil, true)
     end
-    if arg == "install" and not args[2] then
+    if arg ~= "list" and not args[2] then
         return reply("plugin.usage", nil, true)
     end
     if services_jobs.busy() then return reply("plugin.busy", nil, true) end
     if arg == "list" then
         list()
-    else
+    elseif arg == "install" then
         install(args[2])
+    else
+        remove(args[2])
     end
 end
 

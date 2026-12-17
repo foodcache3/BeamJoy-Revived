@@ -84,10 +84,12 @@ local function proceedAfterLogin()
         -- no fixed head start (it used to sleep 2 s here first, a flat delay between the nickname
         -- prompt and the UI on every join) : the server's caches landing is the real signal, and
         -- beamjoy_cache.loaded is reset on leave so it can't be a stale session's
-        while not beamjoy_cache.loaded do
+        while true do
             -- the connection dropped (the launcher closing, a rejoin) : this session's start-up
-            -- is over, the next one runs its own
-            if M.session ~= session then return end
+            -- is over, the next one runs its own. Leaving also unloads beamjoy_cache, and this
+            -- loop read it after that ("attempt to index global 'beamjoy_cache'", seen in a log)
+            if M.session ~= session or not beamjoy_cache then return end
+            if beamjoy_cache.loaded then break end
             job.sleep(.01)
         end
         if M.session ~= session then return end

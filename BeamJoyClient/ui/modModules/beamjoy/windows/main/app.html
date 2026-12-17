@@ -177,6 +177,43 @@
         font-weight: 600;
         font-variant-numeric: tabular-nums;
     }
+    /* the shelf : the plugins' pages when there are more than the rail takes */
+    .bjr-panel .shelf-item {
+        display: flex;
+        align-items: center;
+        gap: 0.6em;
+        width: 100%;
+        margin-top: 0.35em;
+        padding: 0.55em 0.7em;
+        background: rgba(255, 255, 255, 0.04);
+        border: 1px solid var(--bjr-line);
+        border-radius: 0.375em;
+        color: var(--bjr-soft);
+        text-align: left;
+        cursor: pointer;
+    }
+    .bjr-panel .shelf-item:hover {
+        background: rgba(255, 255, 255, 0.08);
+        color: var(--bjr-text);
+    }
+    .bjr-panel .shelf-item svg {
+        flex: 0 0 auto;
+    }
+    .bjr-panel .shelf-item .shelf-text {
+        display: flex;
+        flex-direction: column;
+        min-width: 0;
+    }
+    .bjr-panel .shelf-item .shelf-title {
+        font-weight: 600;
+        overflow: hidden;
+        text-overflow: ellipsis;
+        white-space: nowrap;
+    }
+    .bjr-panel .shelf-item .shelf-from {
+        font-size: 0.8em;
+        color: var(--bjr-muted);
+    }
     /* a plugin page's label : its own words, cut to the rail's width */
     .bjr-rail .rail-item span.label.page {
         max-width: 100%;
@@ -858,12 +895,20 @@
             <span class="label">{{'beamjoy.window.main.rail.setup' | translate}}</span>
         </button>
         <!-- the server's plugins' pages (cmps/pluginPage) -->
-        <button type="button" class="rail-item" ng-repeat="pg in $ctrl.railPages track by pg.panel"
+        <button type="button" class="rail-item" ng-repeat="pg in $ctrl.railPages track by pg.panel" ng-if="!$ctrl.shelved"
             ng-class="{active: $ctrl.panel === pg.panel || ($ctrl.full && $ctrl.fullTab === pg.panel)}"
             ng-click="$ctrl.clickPage(pg)" data-rail="{{pg.panel}}" bjr-pad-cursor="{{$ctrl.railPad(pg.panel)}}"
             aria-label="{{pg.title}}" title="{{pg.title}}">
             <svg width="22" height="22" viewBox="0 0 22 22" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path ng-attr-d="{{pg.iconPath}}"></path></svg>
             <span class="label page">{{pg.label || pg.title}}</span>
+        </button>
+        <!-- more than two : one button, and a panel listing them -->
+        <button type="button" class="rail-item" ng-if="$ctrl.shelved"
+            ng-class="{active: $ctrl.panel === 'plugins' || $ctrl.onShelf($ctrl.panel)}"
+            ng-click="$ctrl.togglePanel('plugins')" data-rail="plugins" bjr-pad-cursor="{{$ctrl.railPad('plugins')}}"
+            aria-label="{{'beamjoy.window.main.panels.plugins' | translate}}" title="{{'beamjoy.window.main.panels.plugins' | translate}}">
+            <svg width="22" height="22" viewBox="0 0 22 22" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M8 3v5M14 3v5M6 8h10v3a5 5 0 01-10 0zM11 16v3"></path></svg>
+            <span class="label">{{'beamjoy.window.main.rail.plugins' | translate}}</span>
         </button>
 
         <div class="rail-sep"></div>
@@ -922,6 +967,16 @@
             <bj-main-vote ng-if="$ctrl.panel === 'vote'"></bj-main-vote>
             <bj-main-settings ng-if="$ctrl.panel === 'settings'"></bj-main-settings>
             <bj-plugin-page ng-if="$ctrl.isPage($ctrl.panel)" page="$ctrl.pageOf($ctrl.panel)"></bj-plugin-page>
+            <div ng-if="$ctrl.panel === 'plugins'">
+                <button type="button" class="shelf-item" ng-repeat="pg in $ctrl.railPages track by pg.panel"
+                    ng-click="$ctrl.togglePanel(pg.panel)" aria-label="{{pg.title}}">
+                    <svg width="22" height="22" viewBox="0 0 22 22" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path ng-attr-d="{{pg.iconPath}}"></path></svg>
+                    <span class="shelf-text">
+                        <span class="shelf-title">{{pg.title}}</span>
+                        <span class="shelf-from">{{pg.plugin}}</span>
+                    </span>
+                </button>
+            </div>
         </div>
         <footer class="pad-hints" ng-if="$ctrl.pad" aria-label="{{'beamjoy.window.main.pad.label' | translate}}">
             <span><span class="key">D-pad</span>{{'beamjoy.window.main.pad.move' | translate}}</span>

@@ -104,8 +104,8 @@ end
   [Tyre options](#tyre-options)). Registered again by itself whenever BeamJoy restarts.
 - `BJ.configTab(tab, onChange)`: your tab in the config window (see [Config tabs](#config-tabs)).
   `onChange(values, changed, by)` gets the values once registered (`changed` and `by` nil then),
-  and again whenever someone saves the tab. `BJ.onConfigAction(fn)`: `fn(action, by)` when one of
-  its buttons is clicked.
+  and again whenever someone saves the tab. `BJ.onConfigAction(fn)`: `fn(action, by, values)` when one
+  of its buttons is clicked, `values` being the tab as it was on their screen, saved or not.
 - `BJ.page(page)`: a page in the main window (see [Pages](#pages)), registered again by itself
   whenever BeamJoy restarts. `BJ.updatePage(id, blocks, players?, callback?)` changes its content
   (everyone's, or those players' own), `BJ.removePage(id?)` takes it away.
@@ -124,7 +124,8 @@ you; copying it into `Resources/Server/` by hand, next to `BeamJoyServer`, does 
   can't ready up, the fastest leaderboard time starts in front, and racers get a live timing
   overlay that turns into the results.
 - `example/BJClasses/` adds race classes: a class picked in the race editor and the start menu,
-  the cars of each class set in a config tab, cars outside the class refused at ready-up, the
+  the cars of each class set in a config tab (where classes are added and removed too, with
+  buttons that use what was just typed), cars outside the class refused at ready-up, the
   class and league points shown on results and leaderboard entries, and a League page in the main
   window with the standings (each player's own place, a class to pick).
 - `example/BJHudLabels/` puts labels beside racers' names on the race HUD: their class (kept on
@@ -404,6 +405,29 @@ player and any car of the other, the same measurement BeamJoy's own proximity ch
   or hasn't seen a car of that player yet. Skip the check then rather than read it as "touching".
 - An unknown player ID is a `badParams` error, so a typo doesn't look like "very far away".
 
+### `players.readings` `{playerId}`
+→ `{playerId, known, inVehicle?, model?, height?, speed?, kmh?, distance?, airborne?, air?}`
+
+What a player's own car reads right now, as **their game** measures it : call it as often as you
+like (a stunt meter, a jump contest, a speed trap). The answer comes once their game replies, within
+2 seconds ; several plugins asking about the same player at once share one question.
+
+- `known` is false when their game didn't answer in time (an older BeamJoy, a frozen game). Nothing
+  else is there then.
+- `inVehicle` is false when they aren't in a car of their own (walking, watching someone else).
+- `height`: metres between the bottom of the car and the ground straight under its middle, absent
+  when there's no ground within 500 m. On the edge of a ramp or a steep slope it reads a little
+  high, so it tells a jump from a bump rather than measuring to the centimetre.
+- `speed` in metres per second, `kmh` the same in km/h.
+- `distance`: metres this car has covered since it spawned in this game. A reset, a recovery or a
+  teleport isn't counted.
+- `airborne`: true while the car is off the ground (higher than 0.3 m).
+- `air`: the jump going on now, or the last one if it has landed (`landed`): `seconds` in the air,
+  `distance` flown along the ground, `maxHeight` the highest it got. Jumps under a quarter of a
+  second are bumps and don't replace the last one.
+- These come from the player's game, so a modified game can lie : don't hand out prizes on them
+  alone. `players.distance` is the server's own measurement.
+
 ### `players.ghost` `{playerId, state, vid?}`
 → `{playerId, state, vehicles}`
 
@@ -554,7 +578,7 @@ Names are display names, not permanent IDs: a guest can change their nickname.
 | `RaceControl` | `{sessionId, ..., at, racer, action, ms?, penaltyMs, by, reason?}` : staff or a plugin stewarded a racer |
 | `RaceClosed` | `{sessionId, raceId, raceName, map, at, state}` |
 | `ConfigChanged` | `{plugin, values, changed, by}` : a plugin's config tab was saved |
-| `ConfigAction` | `{plugin, action, by: {id, name}}` : a button on a plugin's config tab was clicked |
+| `ConfigAction` | `{plugin, action, by: {id, name}, values}` : a button on a plugin's config tab was clicked ; `values` is the tab as it was on their screen, saved or not, secrets left out |
 | `PageOpened` | `{plugin, page, by: {id, name}}` : a player opened a plugin's [page](#pages) |
 | `PageAction` | `{plugin, page, action, values, by: {id, name}}` : a button on a plugin's page was clicked |
 
@@ -1016,6 +1040,9 @@ end)
 - `secret = true` on a text option: its value never goes to a player's game. The tab shows
   whether one is set, and leaving it empty keeps it.
 - Saving sends `ConfigChanged` (every value but the secrets) ; values only change for options your tab has.
+- A button click comes with the tab as it was on the clicker's screen, saved or not, so a button
+  can act on what was just typed: a name box with an "Add" button beside it needs no Save first.
+  Those values are checked like a save, secrets are left out, and nothing is stored.
 
 ## Pages
 
@@ -1050,8 +1077,9 @@ adds a page, or replaces yours with the same `id`:
   `calendar`, `users`, `globe`, `chat`, `list`, `clock`, `map`, `shield`, `bolt`, `heart`,
   `gauge`.
 - `where`: `"both"` (default), `"rail"` (a panel only) or `"full"` (a full window tab only). The
-  rail shows 4 plugin pages at most, the full window 6, in `order` (lowest first, then the order
-  they were added).
+  rail shows up to 2 plugin pages as their own buttons ; with more, one "Plugins" button opens a
+  panel listing them (12 at most). The full window shows 6 at most. Both go by `order` (lowest
+  first, then the order they were added).
 - `wide = true`: a wider panel. `staffOnly = true`: staff only (it follows promotions within a
   second). `players`: only those player IDs (connected now : one from a player who left is
   skipped).
@@ -1107,6 +1135,7 @@ A server owner installs a plugin from the server console:
 ```
 bj plugin list              what can be installed, and what is installed already
 bj plugin install <id>      installs it, then the server needs a restart
+bj plugin remove <id>       removes one it installed, then the server needs a restart
 ```
 
 The ids come from [beamjoy.net/plugins](https://beamjoy.net/plugins/). To get yours on it,

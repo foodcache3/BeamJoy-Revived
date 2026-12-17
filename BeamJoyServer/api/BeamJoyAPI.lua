@@ -634,12 +634,13 @@ function BJ.configTab(tab, onChange)
     if BJ.ready then registerConfigTab() end
 end
 
---- runs `fn(action, by)` when someone clicks one of this plugin's config tab buttons (`action` :
---- the button's id ; `by` : {id, name})
+--- runs `fn(action, by, values)` when someone clicks one of this plugin's config tab buttons
+--- (`action` : the button's id ; `by` : {id, name} ; `values` : the tab as it was on their screen,
+--- saved or not, secrets left out : a button can use what was just typed without a Save)
 ---@param fn function
 function BJ.onConfigAction(fn)
     BJ.on("ConfigAction", function(data)
-        if data.plugin == BJ.name then fn(data.action, data.by) end
+        if data.plugin == BJ.name then fn(data.action, data.by, data.values or {}) end
     end)
 end
 
