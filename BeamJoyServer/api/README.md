@@ -1135,6 +1135,7 @@ A server owner installs a plugin from the server console:
 ```
 bj plugin list              what can be installed, and what is installed already
 bj plugin install <id>      installs it, then the server needs a restart
+bj plugin update <id>       puts in its latest release, then the server needs a restart
 bj plugin remove <id>       deletes one it installed, then the server needs a restart
 ```
 
@@ -1166,8 +1167,10 @@ with no `Resources/Server/` in it, more than one folder under `Server/`, no `.lu
 than one zip under `Client/`, a client zip whose name isn't plain, or any path in the zip pointing
 outside itself.
 
-A reinstall replaces what is there. The copy it replaces is kept in
-`BeamJoyData/plugins/backup-<id>-<time>`, and if any part of the swap fails nothing changes.
+An update or a reinstall replaces what is there. Files the plugin made for itself (a config, saved
+data) that the new copy doesn't ship are carried over, except `.lua` files. The copy it replaces is
+kept in `BeamJoyData/plugins/backup-<id>-<time>`, and if any part of the swap fails nothing changes.
+An update whose new version installs under a different folder name is refused.
 
 BeamJoy does not review what a plugin does, and being on the list is not a recommendation. See
 below.

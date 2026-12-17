@@ -1,5 +1,5 @@
---- Installs BeamJoy plugins from the server console : `bj plugin list` and
---- `bj plugin install <id>`.
+--- Installs BeamJoy plugins from the server console : `bj plugin list`, `bj plugin install <id>`,
+--- `bj plugin update <id>` and `bj plugin remove <id>`.
 ---
 --- What can be installed comes from two places. The example plugins that ship inside BeamJoy
 --- (api/example/) are copied out of this very folder, so they always match the BeamJoy running and
@@ -501,15 +501,59 @@ local function reportMissingTools(missing)
     end
 end
 
+--- copies the files a plugin made for itself (its classes.json, a config) that the new copy doesn't
+--- ship into it, so replacing a plugin keeps them. Lua files stay behind : one the new version
+--- dropped would still run
+---@param from string the copy in Resources/Server now
+---@param to string the new copy
+---@return integer kept
+local function carryOver(from, to)
+    local kept = 0
+    local function walk(rel, depth)
+        if depth > 8 then return end
+        local src = rel == "" and from or (from .. "/" .. rel)
+        local dst = rel == "" and to or (to .. "/" .. rel)
+        local okFiles, names = pcall(FS.ListFiles, src)
+        for _, name in pairs(okFiles and type(names) == "table" and names or {}) do
+            local target = dst .. "/" .. name
+            if not name:lower():find("%.lua$") and not FS.Exists(target) then
+                local input = io.open(src .. "/" .. name, "rb")
+                local data = input and input:read("*a")
+                if input then input:close() end
+                if data then
+                    if not FS.Exists(dst) then FS.CreateDirectory(dst) end
+                    local output = io.open(target, "wb")
+                    if output then
+                        output:write(data)
+                        output:close()
+                        kept = kept + 1
+                    end
+                end
+            end
+        end
+        local okDirs, folders = pcall(FS.ListDirectories, src)
+        for _, name in pairs(okDirs and type(folders) == "table" and folders or {}) do
+            walk(rel == "" and name or (rel .. "/" .. name), depth + 1)
+        end
+    end
+    walk("", 1)
+    return kept
+end
+M.carryOver = carryOver
+
 ---@param id string
 ---@param folder string
 ---@param staged string the finished copy, in the work directory
 ---@param version string?
 ---@param stagedClient string? the client mod to put in Resources/Client, if the plugin has one
-local function finishInstall(id, folder, staged, version, stagedClient)
+---@param updating boolean? `bj plugin update` : says "updated"
+local function finishInstall(id, folder, staged, version, stagedClient, updating)
     local dir = services_jobs.workDir("plugins")
     local backup = string.format("%s/backup-%s-%d", dir, id, GetCurrentTime())
     FS.CreateDirectory(backup)
+    local previous = installedRecord(id)
+    local currentPath = services_jobs.resourcesServer() .. "/" .. folder
+    local kept = FS.Exists(currentPath) and carryOver(currentPath, staged) or 0
     local steps = {
         {
             current = services_jobs.resourcesServer() .. "/" .. folder,
@@ -533,14 +577,30 @@ local function finishInstall(id, folder, staged, version, stagedClient)
         return reply(rolledBack == false and "plugin.installFailedDirty" or "plugin.installFailed",
             { name = folder, reason = reason, backup = backup }, true)
     end
+    -- its client mod changed name : the old one would still be sent to every player
+    local oldClient = previous and previous.client
+    local oldClientLeft = false
+    if oldClient and oldClient ~= clientName and safeClientZip(oldClient) then
+        local oldPath = services_jobs.resourcesClient() .. "/" .. oldClient
+        if FS.Exists(oldPath) and not services_jobs.move(oldPath, backup .. "/" .. oldClient) then
+            oldClientLeft = true
+        end
+    end
     state().plugins[id] = { folder = folder, version = version, client = clientName,
         at = GetCurrentTime() }
     saveState()
     services_jobs.afterHotReload("plugins",
         { dirs = { "staged", "extract" }, files = { "pkg.zip", "release.json", "list.json" } },
         function()
-            reply("plugin.installed", { name = folder, backup = backup })
+            if updating then
+                reply("plugin.updated", { name = folder, version = version and (" " .. version) or "",
+                    backup = backup })
+            else
+                reply("plugin.installed", { name = folder, backup = backup })
+            end
+            if kept > 0 then reply("plugin.keptFiles", { count = kept }) end
             if clientName then reply("plugin.clientMod", { zip = clientName }) end
+            if oldClientLeft then reply("plugin.oldClientLeft", { zip = oldClient }, true) end
             reply("plugin.restartNeeded", { name = folder })
         end)
 end
@@ -560,10 +620,11 @@ M.builtinSource = builtinSource
 --- an example shipped inside BeamJoy : a folder copy, no network. Through a job like any other, so
 --- the server thread never waits on it
 ---@param b {id: string, folder: string, path: string}
-local function installBuiltin(b)
+---@param updating boolean?
+local function installBuiltin(b, updating)
     local staged = "staged/" .. b.folder
     local src = builtinSource(b.folder)
-    reply("plugin.installing", { name = b.folder })
+    reply(updating and "plugin.updating" or "plugin.installing", { name = b.folder })
     services_jobs.run({ dir = "plugins", timeout = services_jobs.SHORT_TIMEOUT, windows = {
         "if exist staged rmdir /s /q staged",
         "mkdir staged",
@@ -578,14 +639,16 @@ local function installBuiltin(b)
         if status ~= "ok" then
             return reply("plugin.copyFailed", { name = b.folder }, true)
         end
-        finishInstall(b.id, b.folder, services_jobs.workDir("plugins") .. "/" .. staged, nil)
+        finishInstall(b.id, b.folder, services_jobs.workDir("plugins") .. "/" .. staged, nil, nil,
+            updating)
     end })
 end
 
 --- downloads the release's zip, unpacks it, works out what shape it is, and swaps it in
 ---@param e {id: string, name: string, repo: string}
 ---@param release {tag: string, url: string}
-local function downloadRelease(e, release)
+---@param current {folder: string, version: string?}? what an update replaces
+local function downloadRelease(e, release, current)
     local curl = "curl -s -L --fail --max-time 300 -o pkg.zip " .. services_jobs.q(release.url)
     services_jobs.run({ dir = "plugins", timeout = services_jobs.LONG_TIMEOUT, windows = {
         "if exist extract rmdir /s /q extract",
@@ -621,15 +684,21 @@ local function downloadRelease(e, release)
         if clientZip and not safeClientZip(clientZip) then
             return reply("plugin.badClientZip", { zip = clientZip }, true)
         end
+        -- a new folder would run beside the old one, both copies at once
+        if current and current.folder ~= folder then
+            return reply("plugin.folderChanged",
+                { name = e.name, old = current.folder, new = folder }, true)
+        end
         finishInstall(e.id, folder, dir .. "/extract/" .. layout.folder, release.tag,
-            layout.client and (dir .. "/extract/" .. layout.client) or nil)
+            layout.client and (dir .. "/extract/" .. layout.client) or nil, current ~= nil)
     end })
 end
 
 --- asks GitHub for the repository's latest release, then downloads it
 ---@param e {id: string, name: string, repo: string}
-local function installRemote(e)
-    reply("plugin.installing", { name = e.name })
+---@param current {folder: string, version: string?}? what an update replaces
+local function installRemote(e, current)
+    reply(current and "plugin.checking" or "plugin.installing", { name = e.name })
     local api = string.format("https://api.github.com/repos/%s/releases/latest", e.repo)
     local curl = "curl -s -L --fail --max-time 30 -H " ..
         services_jobs.q("User-Agent: BeamJoy-Server") .. " -o release.json " ..
@@ -654,7 +723,11 @@ local function installRemote(e)
         if not release then
             return reply("plugin.noAsset", { name = e.name }, true)
         end
-        downloadRelease(e, release)
+        if current and current.version == release.tag then
+            return reply("plugin.upToDate", { name = e.name, version = release.tag })
+        end
+        if current then reply("plugin.updating", { name = e.name }) end
+        downloadRelease(e, release, current)
     end })
 end
 
@@ -682,6 +755,38 @@ local function install(id)
         installRemote(e)
     end)
 end
+
+-- UPDATE --------------------------------------------------------------------------------------
+
+--- puts in the newest copy of a plugin this server installed : the latest release from its
+--- repository (nothing, if that's the one installed), or for an example shipped with BeamJoy, the
+--- copy in this BeamJoy. Its own files carry over, and the copy replaced goes to a backup
+---@param id string
+local function update(id)
+    local key = normalizeId(id)
+    local current = installedRecord(id)
+    if not current then return reply("plugin.notInstalledUpdate", { id = tostring(id) }, true) end
+    for _, b in ipairs(builtins()) do
+        if normalizeId(b.id) == key then
+            if not safeFolder(b.folder) then
+                return reply("plugin.badFolder", { folder = b.folder }, true)
+            end
+            return installBuiltin(b, true)
+        end
+    end
+    local missing = missingTools()
+    if #missing > 0 then return reportMissingTools(missing) end
+    fetchList(function(entries)
+        if not entries then
+            return reply("plugin.listFetchFailed", { url = M.LIST_URL }, true)
+        end
+        local e = findEntry(entries, key)
+        if not e then return reply("plugin.unknown", { id = tostring(id) }, true) end
+        if not e.repo then return reply("plugin.noRelease", { name = e.name }, true) end
+        installRemote(e, current)
+    end)
+end
+M.update = update
 
 -- REMOVE --------------------------------------------------------------------------------------
 
@@ -756,7 +861,7 @@ M.remove = remove
 ---@param args string[]
 local function command(args)
     local arg = args[1] and args[1]:lower()
-    if arg ~= "list" and arg ~= "install" and arg ~= "remove" then
+    if arg ~= "list" and arg ~= "install" and arg ~= "update" and arg ~= "remove" then
         return reply("plugin.usage", nil, true)
     end
     if arg ~= "list" and not args[2] then
@@ -767,6 +872,8 @@ local function command(args)
         list()
     elseif arg == "install" then
         install(args[2])
+    elseif arg == "update" then
+        update(args[2])
     else
         remove(args[2])
     end
