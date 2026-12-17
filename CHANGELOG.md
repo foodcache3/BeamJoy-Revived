@@ -8,14 +8,14 @@ the live server per the usual workflow: see each entry.
 
 ## [Unreleased]
 
-Server build 2514, client build 2802. Both sides change: deploy the server and `BJ.zip`, then
+Server build 2516, client build 2802. Both sides change: deploy the server and `BJ.zip`, then
 restart.
 
 ### Added
 
-- `bj plugin remove <id>` in the server console takes out a plugin that `bj plugin install` put
-  there. Its folder, and its client mod if it has one, are moved to `BeamJoyData/plugins/`, not
-  deleted. It keeps running until the server restarts. A plugin copied in by hand is never touched
+- `bj plugin remove <id>` in the server console deletes a plugin that `bj plugin install` put
+  there: its folder, and its client mod if it has one. It keeps running until the server restarts.
+  A plugin copied in by hand is never touched
 - The North Cascades races are bundled: Alpine Hillclimb, Riverbed Sprint and Lumberjack Loop, each
   both ways. A server that already has a race with one of those names keeps its own
 - Plugin API: `players.readings` gives a player's own car's height above the ground, speed,

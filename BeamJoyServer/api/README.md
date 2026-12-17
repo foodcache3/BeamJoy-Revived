@@ -1135,7 +1135,7 @@ A server owner installs a plugin from the server console:
 ```
 bj plugin list              what can be installed, and what is installed already
 bj plugin install <id>      installs it, then the server needs a restart
-bj plugin remove <id>       removes one it installed, then the server needs a restart
+bj plugin remove <id>       deletes one it installed, then the server needs a restart
 ```
 
 The ids come from [beamjoy.net/plugins](https://beamjoy.net/plugins/). To get yours on it,

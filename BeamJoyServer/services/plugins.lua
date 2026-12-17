@@ -685,10 +685,10 @@ end
 
 -- REMOVE --------------------------------------------------------------------------------------
 
---- takes out a plugin this server installed : its folder, and its client mod if it has one, go to
---- a backup folder in BeamJoyData/plugins, never straight to the bin. Only what the state file
---- says BeamJoy put there, so a plugin someone copied in by hand, or BeamJoy itself, is never
---- touched. The plugin keeps running until the server restarts
+--- deletes a plugin this server installed : its folder, and its client mod if it has one. Both are
+--- moved out of Resources first, so a failure part way puts everything back, then deleted. Only
+--- what the state file says BeamJoy put there, so a plugin someone copied in by hand, or BeamJoy
+--- itself, is never touched. The plugin keeps running until the server restarts
 ---@param id string
 local function remove(id)
     local key = normalizeId(id)
@@ -741,7 +741,9 @@ local function remove(id)
     if #moves == 0 then
         return reply("plugin.removedAlreadyGone", { name = folder })
     end
-    reply("plugin.removed", { name = folder, backup = backup })
+    FS.RemoveDirectory(backup)
+    reply("plugin.removed", { name = folder })
+    if FS.Exists(backup) then reply("plugin.removedLeftover", { backup = backup }, true) end
     for _, m in ipairs(moves) do
         if m.client then reply("plugin.clientModRemoved", { zip = info.client }) end
     end

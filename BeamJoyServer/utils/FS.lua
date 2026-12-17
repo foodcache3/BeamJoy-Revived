@@ -93,7 +93,13 @@ end
 ---@param script string
 local function runPowerShell(script)
     local encoded = toBase64(utf8ToUtf16LE(script))
-    os.execute("powershell -NoProfile -NonInteractive -EncodedCommand " .. encoded)
+    local line = "powershell -NoProfile -NonInteractive -EncodedCommand " .. encoded
+    -- cmd.exe refuses anything longer ("The command line is too long") and nothing runs
+    if #line >= 8191 then
+        LogError("a PowerShell script is too long to run (" .. #line .. " characters)")
+        return
+    end
+    os.execute(line)
 end
 
 --- Removes a directory tree. On Windows this goes through PowerShell's own Remove-Item rather
@@ -181,7 +187,7 @@ FS.SendConsoleCommand = FS.SendConsoleCommand or function(command)
         return
     end
     local escaped = command:gsub("'", "''")
-    runPowerShell(string.format([[
+    local script = string.format([[
 Add-Type -TypeDefinition @'
 using System;
 using System.Runtime.InteropServices;
@@ -269,5 +275,8 @@ public static class BJConsoleInput {
 
 $parentId = (Get-CimInstance Win32_Process -Filter "ProcessId=$PID").ParentProcessId
 [BJConsoleInput]::SendLine([uint32]$parentId, '%s')
-]], escaped))
+]], escaped)
+    -- encoded, the script with its comments and indents is past cmd.exe's line limit
+    script = script:gsub("\r", ""):gsub("\n%s*//[^\n]*", ""):gsub("\n%s+", "\n")
+    runPowerShell(script)
 end
