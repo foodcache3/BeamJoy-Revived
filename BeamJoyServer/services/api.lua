@@ -43,7 +43,9 @@ local EVENTS = { "Ready", "LeaderboardChanged", "RacesChanged", "MapChanged", "P
     "RacerStarted", "RacerJoinedPhase", "RacerGate", "RacerReset", "RacePositionsChanged", "RaceControl",
     "RacerPitEntry", "RacerPitStop", "RacerPitExit", "RacerPitPenalty", "RacerPitTow", "RacerPitReturned",
     "RacePhaseFinished", "RaceFinished", "RaceClosed", "EnvironmentChanged", "WhitelistChanged", "ConfigChanged", "ConfigAction",
-    "PageOpened", "PageAction", "Hook" }
+    "PageOpened", "PageAction", "Hook",
+    "ArenaOpened", "ArenaPlayerJoined", "ArenaPlayerLeft", "ArenaCountdown", "ArenaStarted", "ArenaReached",
+    "ArenaContact", "ArenaBelow", "ArenaReset", "ArenaTimeUp", "ArenaEnded" }
 local LEADERBOARD_LIMIT_DEFAULT = 100
 
 --- the questions BeamJoy asks plugins (see raceGrid.lua)
@@ -1320,6 +1322,8 @@ M.methods["hud.message"] = function(params, ctx)
         local id = tonumber(params.playerId)
         if not id then return nil, "badParams", "playerId must be a player ID" end
         message.players = { math.floor(id) }
+    elseif not absent(params.sessionId) and services_apiArenas and services_apiArenas.arenaAudience(params.sessionId, params.team) then
+        message.players = services_apiArenas.arenaAudience(params.sessionId, params.team)
     elseif not absent(params.sessionId) then
         local session = findSession(params.sessionId)
         if not session then return nil, "notFound", "no race session " .. tostring(params.sessionId) end
@@ -1373,6 +1377,8 @@ M.methods["gps.set"] = function(params, ctx)
         local id = tonumber(params.playerId)
         if not id then return nil, "badParams", "playerId must be a player ID" end
         audience = { math.floor(id) }
+    elseif not absent(params.sessionId) and services_apiArenas and services_apiArenas.arenaAudience(params.sessionId, params.team) then
+        audience = services_apiArenas.arenaAudience(params.sessionId, params.team)
     elseif not absent(params.sessionId) then
         local session = findSession(params.sessionId)
         if not session then return nil, "notFound", "no race session " .. tostring(params.sessionId) end

@@ -1,0 +1,49 @@
+<style>
+    bj-plugin-arena-results {
+        display: block;
+        height: 100%;
+        overflow: auto;
+    }
+    bj-plugin-arena-results tr.winner,
+    bj-plugin-arena-results .team.winner {
+        font-weight: bold;
+    }
+    bj-plugin-arena-results .teams {
+        display: flex;
+        gap: 1em;
+        flex-wrap: wrap;
+        margin-bottom: 0.6em;
+    }
+</style>
+
+<div ng-if="!$ctrl.active" class="opacity-70 p-2">{{'beamjoy.window.main.tabs.arenas.results.none' | translate}}</div>
+
+<div ng-if="$ctrl.active">
+    <h5>{{$ctrl.typeName}} <span class="bjr-muted">&middot; {{$ctrl.arenaName}}</span></h5>
+    <p class="bjr-muted small" ng-if="$ctrl.reason === 'timeUp'">{{'beamjoy.window.main.tabs.arenas.results.timeUp' | translate}}</p>
+    <div class="teams" ng-if="$ctrl.teamScores.length">
+        <span class="team" ng-repeat="t in $ctrl.teamScores track by $index" ng-class="{winner: t.winner}" ng-style="{color: t.color}">
+            {{t.label}}<span ng-if="t.score != null"> : {{t.score}}</span><span ng-if="t.winner"> ★</span>
+        </span>
+    </div>
+    <table class="race-info-table">
+        <thead>
+            <tr>
+                <th class="text-center">#</th>
+                <th class="text-left">{{'beamjoy.window.main.tabs.arenas.results.player' | translate}}</th>
+                <th ng-if="$ctrl.teamScores.length">{{'beamjoy.window.main.tabs.arenas.results.team' | translate}}</th>
+                <th ng-if="$ctrl.hasScores">{{'beamjoy.window.main.tabs.arenas.results.score' | translate}}</th>
+                <th></th>
+            </tr>
+        </thead>
+        <tbody>
+            <tr ng-repeat="r in $ctrl.rows track by $index" ng-class="{winner: r.winner}">
+                <td class="text-center">{{r.place}}</td>
+                <td class="text-left">{{r.name}}<span ng-if="r.winner"> ★</span></td>
+                <td ng-if="$ctrl.teamScores.length" ng-style="r.color ? {color: r.color} : {}">{{r.team}}</td>
+                <td ng-if="$ctrl.hasScores">{{r.score}}</td>
+                <td class="bjr-muted">{{r.label || (('beamjoy.window.main.tabs.arenas.status.' + r.status) | translate)}}</td>
+            </tr>
+        </tbody>
+    </table>
+</div>

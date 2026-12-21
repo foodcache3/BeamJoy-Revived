@@ -644,6 +644,16 @@ local function new(config)
             pushFullState()
         end,
         getLists = function() return state.lists end,
+        -- swaps the lists this editor edits (a host whose lists come from data : the plugin
+        -- arenas, one set per arena type) ; follow with open()
+        setLists = function(lists)
+            config.lists = lists
+            specByKey = {}
+            for _, spec in ipairs(lists) do specByKey[spec.key] = spec end
+            state.lists = {}
+            for _, spec in ipairs(lists) do state.lists[spec.key] = {} end
+            state.activeList, state.activeIndex = nil, nil
+        end,
         -- per frame, from the host's onUpdate : true while a prop is armed (the mouse is the
         -- placing's, the host's own handles wait)
         onUpdate = function()

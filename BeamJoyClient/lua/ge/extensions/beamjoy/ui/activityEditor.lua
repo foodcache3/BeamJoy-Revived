@@ -12,6 +12,7 @@ local editors = Table({
     require("ge/extensions/beamjoy/ui/hunterEditor"),
     require("ge/extensions/beamjoy/ui/infectedEditor"),
     require("ge/extensions/beamjoy/ui/derbyEditor"),
+    require("ge/extensions/beamjoy/ui/pluginArenaEditor"),
     require("ge/extensions/beamjoy/ui/freeroamEditor"),
 })
 
@@ -117,6 +118,12 @@ M.onExtensionUnloaded = onClose
 M.onBJHunterArenaChanged = onBJHunterArenaChanged
 M.onBJInfectedArenaChanged = onBJInfectedArenaChanged
 M.onBJDerbyArenasChanged = onBJDerbyArenasChanged
+--- same forwarding pattern, for pluginArena.lua's own extensions.hook("onBJPluginArenasChanged")
+M.onBJPluginArenasChanged = function()
+    if M.activeEditor and M.activeEditor.onBJPluginArenasChanged then
+        M.activeEditor.onBJPluginArenasChanged()
+    end
+end
 M.onBJFreeroamDataChanged = onBJFreeroamDataChanged
 M.onBJBusLinesChanged = onBJBusLinesChanged
 M.onBJDeliveryPointsChanged = onBJDeliveryPointsChanged

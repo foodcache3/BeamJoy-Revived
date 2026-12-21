@@ -38,6 +38,9 @@
     "error.infected.alreadyInSession": "You're already in an infected session",
     "error.infected.arenaFull": "The infected lobby is full",
     "error.infected.arenaUnavailable": "That arena can't be played right now",
+    "error.pluginArena.alreadyInSession": "You're already in an arena round",
+    "error.pluginArena.full": "That arena lobby is full",
+    "error.pluginArena.arenaUnavailable": "That arena can't be played right now",
 
     "auth.banned": "You are banned",
     "auth.bannedWithReason": "You are banned : {reason}",

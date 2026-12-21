@@ -520,7 +520,7 @@ local lastCollisionsMode = nil
 ---@return boolean
 local function inGame()
     for _, runner in ipairs({ beamjoy_raceRunner, beamjoy_hunterRunner, beamjoy_infectedRunner,
-        beamjoy_derbyRunner }) do
+        beamjoy_derbyRunner, beamjoy_pluginArenaRunner }) do
         if runner and runner.session then return true end
     end
     return false

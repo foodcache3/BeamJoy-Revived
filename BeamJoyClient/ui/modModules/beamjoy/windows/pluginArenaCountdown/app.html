@@ -1,0 +1,39 @@
+<style>
+    #beamjoy-plugin-arena-countdown {
+        position: fixed;
+        top: 0;
+        left: 0;
+        width: 100vw;
+        height: 100vh;
+        z-index: 5;
+        font-family: "Noto Sans", "Noto Sans JP", "Noto Sans KR", "Noto Sans SC", sans-serif;
+    }
+    #beamjoy-plugin-arena-countdown .number {
+        font-size: 6em;
+        font-weight: bold;
+        line-height: 1;
+        color: white;
+        text-shadow: 4px 4px 8px rgba(0, 0, 0, 0.6);
+    }
+    #beamjoy-plugin-arena-countdown .number.go {
+        color: #4caf50;
+    }
+    #beamjoy-plugin-arena-countdown .finished {
+        font-size: 3em;
+        font-weight: bold;
+        line-height: 1.1;
+        color: #ffca28;
+        text-align: center;
+        text-shadow: 4px 4px 8px rgba(0, 0, 0, 0.6);
+    }
+    #beamjoy-plugin-arena-countdown .finished.won {
+        color: #73eb9d;
+    }
+</style>
+
+<div id="beamjoy-plugin-arena-countdown" class="pointer-events-none d-flex flex-column align-center justify-center" ng-if="$ctrl.active">
+    <div class="finished" ng-class="{won: $ctrl.won}" ng-if="$ctrl.finished">{{$ctrl.banner}}</div>
+    <div class="number" ng-if="!$ctrl.finished" ng-class="{go: $ctrl.seconds === 0}">
+        {{$ctrl.seconds === 0 ? ('beamjoy.race.go' | translate) : $ctrl.seconds}}
+    </div>
+</div>

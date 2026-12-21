@@ -1,7 +1,8 @@
 local M = {}
 
 -- the runners whose `session` is set from joining a lobby until the game is over
-local RUNNERS = { "beamjoy_raceRunner", "beamjoy_hunterRunner", "beamjoy_infectedRunner", "beamjoy_derbyRunner" }
+local RUNNERS = { "beamjoy_raceRunner", "beamjoy_hunterRunner", "beamjoy_infectedRunner", "beamjoy_derbyRunner",
+    "beamjoy_pluginArenaRunner" }
 
 ---@return boolean in a race, hunt, infected or derby (lobby or game), a delivery job or convoy, or a bus line
 local function inActivity()

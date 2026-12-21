@@ -1,0 +1,127 @@
+<style>
+    #beamjoy-plugin-arena-hud {
+        position: fixed;
+        top: var(--bj-ov-top, 2vh);
+        right: var(--bj-ov-right, 1vw);
+        bottom: var(--bj-ov-bottom, auto);
+        left: var(--bj-ov-left, auto);
+        z-index: 4;
+        width: 15em;
+        font-family: "Noto Sans", "Noto Sans JP", "Noto Sans KR", "Noto Sans SC", sans-serif;
+        color: white;
+        background: rgba(0, 0, 0, 0.5);
+        border-radius: 0.5em;
+        padding: 0.7em 0.9em;
+    }
+    #beamjoy-plugin-arena-hud .hud-header {
+        display: flex;
+        justify-content: space-between;
+        align-items: baseline;
+        gap: 0.4em;
+        margin-bottom: 0.35em;
+        font-weight: bold;
+        text-shadow: 2px 2px 4px rgba(0, 0, 0, 0.5);
+    }
+    #beamjoy-plugin-arena-hud .hud-timer {
+        font-variant-numeric: tabular-nums;
+        font-weight: bold;
+        font-size: 1.6em;
+        line-height: 1.1;
+        margin-bottom: 0.3em;
+    }
+    #beamjoy-plugin-arena-hud .hud-row {
+        display: flex;
+        justify-content: space-between;
+        gap: 0.4em;
+        font-size: 0.9em;
+        opacity: 0.9;
+        margin-bottom: 0.15em;
+    }
+    #beamjoy-plugin-arena-hud .hud-row.timer {
+        color: #ffd54f;
+    }
+    #beamjoy-plugin-arena-hud .hud-row .score {
+        font-variant-numeric: tabular-nums;
+        font-weight: bold;
+    }
+    #beamjoy-plugin-arena-hud .hud-text {
+        text-align: center;
+        font-weight: bold;
+        color: #ffd54f;
+        background: rgba(255, 213, 79, 0.15);
+        border-radius: 0.3em;
+        padding: 0.25em 0.4em;
+        margin: 0.35em 0;
+    }
+    #beamjoy-plugin-arena-hud .hud-status {
+        text-align: center;
+        font-weight: bold;
+        color: #ff9a8f;
+        margin: 0.35em 0;
+    }
+    #beamjoy-plugin-arena-hud .hud-unstuck-btn {
+        position: relative;
+        display: block;
+        width: 100%;
+        margin-top: 0.5em;
+        padding: 0.35em 0.5em;
+        text-align: center;
+        font-size: 0.85em;
+        font-weight: bold;
+        color: white;
+        background: rgba(255, 255, 255, 0.08);
+        border: 1px solid rgba(255, 255, 255, 0.3);
+        border-radius: 0.3em;
+        overflow: hidden;
+        cursor: pointer;
+        user-select: none;
+    }
+    #beamjoy-plugin-arena-hud .hud-unstuck-fill {
+        position: absolute;
+        top: 0;
+        left: 0;
+        bottom: 0;
+        background: rgba(255, 213, 79, 0.45);
+        transition: width 0.1s linear;
+    }
+    #beamjoy-plugin-arena-hud .hud-unstuck-label {
+        position: relative;
+    }
+</style>
+
+<div id="beamjoy-plugin-arena-hud" ng-if="$ctrl.active">
+    <div class="hud-header">
+        <span>{{$ctrl.data.typeName}}</span>
+        <span ng-if="$ctrl.myTeam" ng-style="{color: $ctrl.myTeam.color}">{{$ctrl.myTeam.label}}</span>
+    </div>
+    <div class="hud-timer">{{$ctrl.formatTime($ctrl.data.gameElapsedMs)}}</div>
+    <div class="hud-row timer" ng-if="$ctrl.data.roundSecondsLeft != null">
+        <span>{{'beamjoy.window.pluginArenaHud.timeLeft' | translate}}</span>
+        <span>{{$ctrl.formatTime($ctrl.data.roundSecondsLeft * 1000)}}</span>
+    </div>
+    <div class="hud-row" ng-repeat="t in $ctrl.data.teams track by t.id">
+        <span ng-style="{color: t.color}">{{t.label}} <span class="bjr-muted">({{t.playing}})</span></span>
+        <span class="score" ng-if="t.score != null">{{t.score}}</span>
+    </div>
+    <div class="hud-row" ng-if="!$ctrl.data.teams.length">
+        <span>{{'beamjoy.window.pluginArenaHud.stillIn' | translate}}</span>
+        <span>{{$ctrl.data.playing}}/{{$ctrl.data.total}}</span>
+    </div>
+    <div class="hud-row" ng-if="$ctrl.data.score != null">
+        <span>{{'beamjoy.window.pluginArenaHud.yourScore' | translate}}</span>
+        <span class="score">{{$ctrl.data.score}}</span>
+    </div>
+    <div class="hud-row" ng-if="$ctrl.data.label">
+        <span></span><span>{{$ctrl.data.label}}</span>
+    </div>
+    <div class="hud-text" ng-if="$ctrl.data.text">{{$ctrl.data.text}}</div>
+    <div class="hud-status" ng-if="$ctrl.data.status && $ctrl.data.status !== 'playing'">
+        {{('beamjoy.window.main.tabs.arenas.status.' + $ctrl.data.status) | translate}}
+    </div>
+    <button class="hud-unstuck-btn" ng-if="$ctrl.data.canUnstuck"
+        ng-mousedown="$ctrl.startUnstuckHold()" ng-mouseup="$ctrl.cancelUnstuckHold()" ng-mouseleave="$ctrl.cancelUnstuckHold()"
+        title="{{'beamjoy.window.pluginArenaHud.unstuck.tooltip' | translate}}">
+        <div class="hud-unstuck-fill" style="width: {{$ctrl.unstuckProgressPercent()}}%"></div>
+        <span class="hud-unstuck-label">{{'beamjoy.window.pluginArenaHud.unstuck' | translate}}</span>
+    </button>
+</div>

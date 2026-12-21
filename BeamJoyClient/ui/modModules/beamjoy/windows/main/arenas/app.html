@@ -1,0 +1,208 @@
+<style>
+    bj-main-arenas .type-card {
+        background: rgba(0, 0, 0, 0.2);
+        border-radius: 0.4em;
+        padding: 0.6em;
+        margin-bottom: 0.6em;
+    }
+    bj-main-arenas .type-card .desc {
+        margin: 0.2em 0 0.5em;
+    }
+    bj-main-arenas .arena-form {
+        display: flex;
+        flex-direction: column;
+        gap: 0.8em;
+        margin-top: 0.4em;
+    }
+    bj-main-arenas .team-columns {
+        display: flex;
+        gap: 0.5em;
+        flex-wrap: wrap;
+        margin: 0.5em 0;
+    }
+    bj-main-arenas .team-col {
+        flex: 1 1 8em;
+        min-width: 8em;
+        background: rgba(0, 0, 0, 0.2);
+        border-radius: 0.4em;
+        padding: 0.4em 0.5em;
+        border-top: 3px solid #a7aebf;
+    }
+    bj-main-arenas .team-col h6 {
+        margin: 0 0 0.3em;
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 0.3em;
+    }
+    bj-main-arenas .team-col ul {
+        list-style: none;
+        margin: 0;
+        padding: 0;
+    }
+    bj-main-arenas .team-col li {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 0.3em;
+        padding: 0.15em 0;
+    }
+    bj-main-arenas .team-col .ready {
+        color: #73eb9d;
+    }
+    bj-main-arenas .team-col .out {
+        opacity: 0.5;
+        text-decoration: line-through;
+    }
+    bj-main-arenas .session-row:hover {
+        background-color: rgba(0, 0, 0, 0.15);
+    }
+</style>
+
+<!-- IN A ROUND : lobby, countdown, the round, results -->
+<section class="bjr-lobby" ng-if="$ctrl.status" aria-label="{{$ctrl.status.typeName}}">
+    <header class="lobby-head">
+        <div>
+            <h3 class="bjr-title">{{$ctrl.status.typeName}} <span class="bjr-muted">&middot; {{$ctrl.status.arenaName}}</span></h3>
+            <span class="bjr-muted">{{$ctrl.lobbyLine()}}</span>
+        </div>
+        <div class="lobby-timer" role="timer" ng-if="$ctrl.lobbyTimer()">
+            <span class="bjr-muted">{{$ctrl.lobbyTimer().label | translate}}</span>
+            <span class="value">{{$ctrl.lobbyTimer().value}}</span>
+        </div>
+        <div class="lobby-timer" ng-if="!$ctrl.lobbyTimer() && $ctrl.status.state !== 'LOBBY'">
+            <span class="bjr-muted">{{('beamjoy.window.main.tabs.arenas.states.' + $ctrl.status.state) | translate}}</span>
+        </div>
+    </header>
+
+    <p class="note" ng-if="$ctrl.status.state === 'LOBBY' && $ctrl.status.minParticipants != null && $ctrl.status.participantCount < $ctrl.status.minParticipants">
+        {{'beamjoy.window.main.tabs.arenas.needMorePlayers' | translate}} ({{$ctrl.status.participantCount}}/{{$ctrl.status.minParticipants}})
+    </p>
+    <div class="extras" ng-if="$ctrl.status.state === 'FINISHED'">
+        <button type="button" class="bjr-btn" ng-click="$ctrl.openResults($event)">{{'beamjoy.window.main.tabs.arenas.results.open' | translate}}</button>
+    </div>
+
+    <div class="team-columns">
+        <div class="team-col" ng-repeat="col in $ctrl.columns track by $index" ng-style="col.color ? {'border-top-color': col.color} : {}">
+            <h6 ng-if="col.label">
+                <span ng-style="col.color ? {color: col.color} : {}">{{col.label}} ({{col.players.length}})</span>
+                <button type="button" class="bjr-btn small ghost" ng-if="col.id && $ctrl.canPickTeam() && $ctrl.status.team !== col.id"
+                    ng-click="$ctrl.pickTeam($event, col.id)">{{'beamjoy.window.main.tabs.arenas.joinTeam' | translate}}</button>
+            </h6>
+            <ul>
+                <li ng-repeat="p in col.players track by p.playerID">
+                    <span ng-class="{out: p.status === 'out'}">
+                        <svg ng-if="$ctrl.isLeader(p)" role="img" aria-label="{{'beamjoy.window.main.tabs.races.leader' | translate}}"
+                            width="12" height="12" viewBox="0 0 16 16" fill="#ffc768">
+                            <title>{{'beamjoy.window.main.tabs.races.leader' | translate}}</title>
+                            <path d="M2 5.5l3.2 2.6L8 3l2.8 5.1L14 5.5l-1.3 7H3.3L2 5.5z"></path>
+                        </svg>
+                        {{p.displayName || p.playerName}}
+                    </span>
+                    <span class="small" ng-if="$ctrl.status.state === 'LOBBY'" ng-class="{ready: p.ready}">
+                        {{(p.ready ? 'beamjoy.window.main.tabs.races.ready' : 'beamjoy.window.main.tabs.races.unready') | translate}}
+                    </span>
+                    <span class="small bjr-muted" ng-if="$ctrl.status.state !== 'LOBBY' && p.status !== 'playing'">
+                        {{('beamjoy.window.main.tabs.arenas.status.' + p.status) | translate}}
+                    </span>
+                </li>
+            </ul>
+        </div>
+    </div>
+
+    <div class="controls">
+        <button type="button" class="bjr-btn primary" data-pad-a data-pad-ready ng-if="$ctrl.status.state === 'LOBBY'"
+            ng-click="$ctrl.setReady($event, !$ctrl.status.ready)">
+            {{($ctrl.status.ready ? 'beamjoy.window.main.tabs.races.imNotReady' : 'beamjoy.window.main.tabs.races.imReady') | translate}}
+        </button>
+        <button type="button" class="bjr-btn" data-pad-y ng-if="$ctrl.status.state === 'LOBBY'"
+            ng-disabled="!$ctrl.status.isStarter" ng-click="$ctrl.startNow($event)">
+            <span class="bjr-glyph" aria-hidden="true">Y</span>{{'beamjoy.delivery.lobby.startNow' | translate}}
+        </button>
+        <button type="button" class="bjr-btn danger" ng-if="$ctrl.status.isStarter && $ctrl.status.state !== 'FINISHED'" ng-click="$ctrl.cancelSession($event)">
+            {{'beamjoy.common.cancel' | translate}}
+        </button>
+        <button type="button" class="bjr-btn ghost" ng-click="$ctrl.leaveSession($event)">
+            {{'beamjoy.window.main.tabs.arenas.leave' | translate}}
+        </button>
+    </div>
+
+    <div class="extras" ng-if="$ctrl.optionRows.length || $ctrl.status.settings">
+        <button type="button" class="bjr-btn small ghost" ng-click="$ctrl.toggleSettings($event)" aria-expanded="{{$ctrl.showSettings}}">
+            {{'beamjoy.window.main.tabs.arenas.sessionSettings' | translate}} {{$ctrl.showSettings ? '▲' : '▼'}}
+        </button>
+    </div>
+    <div class="bjr-card" ng-if="$ctrl.showSettings">
+        <div class="bjr-toggle-row" ng-if="$ctrl.status.settings">
+            <span class="bjr-muted">{{'beamjoy.window.main.tabs.arenas.roundDuration' | translate}}</span>
+            <span>{{$ctrl.status.settings.roundDuration ? $ctrl.status.settings.roundDuration + 'm' : '∞'}}</span>
+        </div>
+        <div class="bjr-toggle-row" ng-repeat="line in $ctrl.optionRows track by $index">
+            <span class="bjr-muted">{{line.label}}</span><span>{{line.value}}</span>
+        </div>
+    </div>
+</section>
+
+<!-- NOT IN A ROUND : the modes, their start forms, the open lobbies -->
+<div ng-if="!$ctrl.status">
+    <div ng-if="!$ctrl.types.length" class="opacity-70 small mb-2">
+        {{'beamjoy.window.main.tabs.arenas.none' | translate}}
+    </div>
+
+    <div class="type-card" ng-repeat="t in $ctrl.types track by t.key">
+        <div class="d-flex align-center gap-1">
+            <h5 class="flex-grow-1">{{t.name}} <span class="bjr-muted small" title="{{'beamjoy.window.main.tabs.arenas.fromPlugin' | translate}}">{{t.plugin}}</span></h5>
+            <button class="btn info" ng-if="$ctrl.canEditArena()" ng-click="$ctrl.openArenaEditor($event, t)"
+                title="{{'beamjoy.window.main.tabs.arenas.editArenas' | translate}}">
+                <icon name="settings"></icon>
+            </button>
+        </div>
+        <p class="desc bjr-muted small" ng-if="t.description">{{t.description}}</p>
+        <div ng-if="!t.playable.length" class="opacity-70 small">{{'beamjoy.window.main.tabs.arenas.noArena' | translate}}</div>
+
+        <button class="btn success" ng-if="t.playable.length && !($ctrl.startOptions && $ctrl.startOptions.key === t.key)"
+            ng-click="$ctrl.openStart($event, t)">
+            {{'beamjoy.window.main.tabs.arenas.start' | translate}}
+        </button>
+
+        <div ng-if="$ctrl.startOptions && $ctrl.startOptions.key === t.key">
+            <div class="arena-form">
+                <div class="bjr-field" ng-if="t.playable.length > 1">
+                    <span class="name">{{'beamjoy.window.main.tabs.arenas.arena' | translate}}</span>
+                    <bj-select ng-model="$ctrl.startOptions.arenaId" options="t.arenaOptions" ng-change="$ctrl.pickArena(value)"></bj-select>
+                </div>
+                <div class="bjr-field">
+                    <span class="name" title="{{'beamjoy.window.main.tabs.arenas.roundDuration.tooltip' | translate}}">{{'beamjoy.window.main.tabs.arenas.roundDuration' | translate}}</span>
+                    <bj-slider ng-model="$ctrl.startOptions.roundDuration" min="0" max="30" hard-max="120" step="1"></bj-slider>
+                </div>
+                <div class="bjr-toggle-row" ng-if="t.teams.length">
+                    <span>{{'beamjoy.window.main.tabs.arenas.teamColors' | translate}}</span>
+                    <bj-toggle ng-model="$ctrl.startOptions.teamColors"></bj-toggle>
+                </div>
+                <div class="bjr-toggle-row">
+                    <span>{{'beamjoy.window.main.tabs.arenas.disableResets' | translate}}</span>
+                    <bj-toggle ng-model="$ctrl.startOptions.disableResets"></bj-toggle>
+                </div>
+                <bj-plugin-options ng-if="t.sections.length" sections="t.sections" holder="$ctrl.startOptions" layout="fields"></bj-plugin-options>
+            </div>
+            <div class="d-flex gap-1 mt-1">
+                <button class="btn success" ng-click="$ctrl.confirmStart($event)">{{'beamjoy.window.main.tabs.arenas.start' | translate}}</button>
+                <button class="btn warning" ng-click="$ctrl.cancelStart($event)">{{'beamjoy.common.cancel' | translate}}</button>
+            </div>
+        </div>
+    </div>
+
+    <div ng-if="$ctrl.openSessions.length > 0" class="mt-2">
+        <h5>{{'beamjoy.window.main.tabs.arenas.openLobbies' | translate}}</h5>
+        <div class="session-row d-flex align-center gap-1 p-1" ng-repeat="session in $ctrl.openSessions track by session.id">
+            <span class="flex-grow-1">
+                {{session.typeName}} <span class="bjr-muted">&middot; {{session.arenaName}}</span>
+                <br /><span class="small">{{session.starterName}} ({{session.participantCount}}/{{session.maxParticipants}})</span>
+            </span>
+            <button class="btn success" ng-if="session.state === 'LOBBY' && session.participantCount < session.maxParticipants"
+                ng-click="$ctrl.joinSession($event, session)">
+                {{'beamjoy.window.main.tabs.arenas.join' | translate}}
+            </button>
+        </div>
+    </div>
+</div>

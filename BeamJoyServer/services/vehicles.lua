@@ -152,6 +152,7 @@ local function onVehicleEdited(playerID, vehID, vehDataStr)
     services_hunterGrid.unreadyOnVehicleChange(playerID)
     services_infectedGrid.unreadyOnVehicleChange(playerID)
     services_derbyGrid.unreadyOnVehicleChange(playerID)
+    services_pluginArenaGrid.unreadyOnVehicleChange(playerID)
 end
 
 ---@param playerID integer

@@ -329,6 +329,8 @@ local tyreOptions = nil -- what BJ.tyreOptions registered (again after BeamJoy r
 local configTab = nil   -- what BJ.configTab registered, and its callback
 local pages = {}        -- id -> what BJ.page registered (with BJ.updatePage's latest blocks)
 local pageOrder = {}    -- their ids, in the order they were first registered
+local arenas = {}       -- id -> what BJ.arena registered
+local arenaOrder = {}   -- their ids, in the order they were first registered
 local counter = 0
 local lastPing = 0
 local PING_EVERY = 10
@@ -393,6 +395,14 @@ local function registerPage(pageId)
     end)
 end
 
+local function registerArena(typeId)
+    local def = arenas[typeId]
+    if not def then return end
+    send("arenas.register", def, function(ok, err)
+        if not ok then print("[BeamJoyAPI] couldn't add the " .. typeId .. " arena type : " .. tostring(err.message)) end
+    end)
+end
+
 local function becomeReady(info)
     if BJ.ready and info.instance == BJ.instance then return end
     BJ.ready, BJ.instance, BJ.info = true, info.instance, info
@@ -402,6 +412,7 @@ local function becomeReady(info)
     registerTyreOptions()
     registerConfigTab()
     for _, pageId in ipairs(pageOrder) do registerPage(pageId) end
+    for _, typeId in ipairs(arenaOrder) do registerArena(typeId) end
     for _, fn in ipairs(readyFns) do
         local ok, err = pcall(fn, info)
         if not ok then print("[BeamJoyAPI] an onReady callback failed : " .. tostring(err)) end
@@ -698,6 +709,51 @@ end
 function BJ.onPageAction(fn)
     BJ.on("PageAction", function(data)
         if data.plugin == BJ.name then fn(data.page, data.action, data.values or {}, data.by) end
+    end)
+end
+
+--- adds an arena game type to BeamJoy's Activities (again whenever BeamJoy starts again), or
+--- replaces this plugin's type with the same id : `{id, name, description?, teams?, teamPick?,
+--- places, options?, locked?, contactDistance?, minPlayers?, maxPlayers?, defaults?}`. See
+--- README.md's Arenas. Players build arenas for it in BeamJoy's editor and start rounds ;
+--- BeamJoy runs the lobby, countdown, spawns and results, the plugin the rules (BJ.onArena)
+---@param def table
+function BJ.arena(def)
+    assert(BJ.name, "call BeamJoyAPI.init first")
+    assert(type(def) == "table" and type(def.id) == "string", "BeamJoyAPI.arena needs {id, name, places, ...}")
+    local copy = {}
+    for k, v in pairs(def) do copy[k] = v end
+    if not arenas[copy.id] then arenaOrder[#arenaOrder + 1] = copy.id end
+    arenas[copy.id] = copy
+    if BJ.ready then registerArena(copy.id) end
+end
+
+--- takes an arena type away (all of this plugin's when `typeId` is nil) : its rounds end, its
+--- arenas are kept for when it comes back
+---@param typeId string?
+function BJ.removeArena(typeId)
+    if typeId then
+        arenas[typeId] = nil
+        for i, id in ipairs(arenaOrder) do
+            if id == typeId then table.remove(arenaOrder, i) break end
+        end
+    else
+        arenas, arenaOrder = {}, {}
+    end
+    BJ.call("arenas.unregister", { id = typeId }, nil)
+end
+
+--- runs `fn(data)` for one of the arena events (`"Opened"`, `"PlayerJoined"`, `"PlayerLeft"`,
+--- `"Countdown"`, `"Started"`, `"Reached"`, `"Contact"`, `"Below"`, `"Reset"`, `"TimeUp"`,
+--- `"Ended"`, with or without the "Arena" in front), only for this plugin's own rounds. `data`
+--- carries sessionId, arena {type, id, name} and the event's own fields
+---@param event string
+---@param fn function
+function BJ.onArena(event, fn)
+    assert(type(event) == "string", "BeamJoyAPI.onArena needs an event name")
+    if not event:find("^Arena") then event = "Arena" .. event end
+    BJ.on(event, function(data)
+        if data.plugin == BJ.name then fn(data) end
     end)
 end
 

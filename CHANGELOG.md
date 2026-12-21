@@ -8,11 +8,24 @@ the live server per the usual workflow: see each entry.
 
 ## [Unreleased]
 
-Server build 2517, client build 2802. Both sides change: deploy the server and `BJ.zip`, then
+Server build 2518, client build 2803. Both sides change: deploy the server and `BJ.zip`, then
 restart.
 
 ### Added
 
+- Plugin arenas: server plugins can add game modes of their own (`BJ.arena`). They show in
+  Activities > Arenas next to derby and hunter, with the same lobby, team picks, ready-up,
+  countdown, spawns, team paint, HUD and results. Staff build their arenas per map in Config >
+  Arenas > Plugins (the infected arena permission). BeamJoy watches the cars and tells the plugin
+  when one reaches a spot, two touch, one stays under a height or resets; the plugin sets teams,
+  paint, who is out or done, scores, and the result. A round never hangs on a plugin: BeamJoy ends
+  it when nobody is playing or the time is up
+- Plugin API: `gps.follow` keeps a player's GPS route on another player's car
+- Two new example plugins, each with a client mod: BJCaptureTheFlag (red against blue, the
+  carrier painted gold with a flag over the car and followed by the enemy's GPS) and
+  BJFloodEscape (the map's water rises; 5 s under it and you're out, reach an escape point to be
+  safe). Install with `bj plugin install bj-capture-the-flag` or `bj-flood-escape`
+- `bj plugin install` of an example that has a client mod puts the mod in `Resources/Client`
 - `bj plugin remove <id>` in the server console deletes a plugin that `bj plugin install` put
   there: its folder, and its client mod if it has one. It keeps running until the server restarts.
   A plugin copied in by hand is never touched

@@ -144,6 +144,15 @@ you; copying it into `Resources/Server/` by hand, next to `BeamJoyServer`, does 
 - `example/BJRaceDirector/` runs races of its own: a lobby every half hour (`race.open`), a time
   penalty for each reset past the free ones (`RacerReset`, `race.penalize`), and the new leader
   told on their own HUD (`RacePositionsChanged`, `hud.message` to one player).
+- `example/BJCaptureTheFlag/` is an [arena](#arenas) game mode: red against blue, the flag carrier
+  painted gold and followed by the enemy's GPS, captures as team scores. Its client mod
+  (`client/bjctf.zip`, source beside it) draws the flag over the carrier's car.
+- `example/BJFloodEscape/` is an arena mode with no teams: rising water (`arena.setFloor`), out
+  after 5 s under it, done at an escape point, a full result. Its client mod (`client/bjflood.zip`)
+  moves the map's water for the round.
+
+An example with a `client/` folder keeps its client mod there as one zip: `bj plugin install`
+puts that zip in `Resources/Client` and leaves the folder out of `Resources/Server`.
 
 ## Methods
 
@@ -487,7 +496,8 @@ one of :
 - `players`: a list of player IDs (nobody when empty) ;
 - `playerId`: one player ;
 - `sessionId`: a race's players, `audience` `"racers"`, `"spectators"` (the players watching it)
-  or `"all"` (both, the default) ; with `racerKey`, that one racer.
+  or `"all"` (both, the default) ; with `racerKey`, that one racer. Or an [arena](#arenas)
+  round's players, with `team` only that team's.
 
 Players connected now only : BeamMP gives a player's ID to the next one who connects after they
 leave.
@@ -495,8 +505,8 @@ leave.
 ### `gps.set` `{pos | clear, players? | playerId? | sessionId?, audience?, racerKey?}`
 The game's own GPS route (the line on the road, the arrow on the minimap) on a player's client:
 `pos` `{x, y, z}` sets it, `clear: true` takes it away. Targeted exactly like `hud.message`
-above - everyone, `players`, one `playerId`, or a race's `sessionId` (with `audience` or
-`racerKey`).
+above - everyone, `players`, one `playerId`, a race's `sessionId` (with `audience` or
+`racerKey`), or an arena round's `sessionId` (with `team`).
 
 It's the same native route BeamJoy's own deliveries and fuel stations set, so a route of yours and
 one of those replace each other: the last one set is the one shown. A BeamJoy race doesn't use it
@@ -506,6 +516,43 @@ one of those replace each other: the last one set is the one shown. A BeamJoy ra
 BJ.call("gps.set", { playerId = id, pos = { x = 120.5, y = -344.0, z = 71.2 } })
 BJ.call("gps.set", { playerId = id, clear = true })
 ```
+
+### `gps.follow` `{target | clear, players? | playerId? | sessionId?, team?}`
+A GPS route that follows a player's car (`target`: their ID), kept up by each viewer's own game ;
+`clear: true` takes it away. Targeted like `gps.set`. It ends by itself when the target leaves
+the server or the arena round it was set for ends.
+
+```lua
+-- the blue team chases the red flag carrier
+BJ.call("gps.follow", { sessionId = sid, team = "blue", target = carrierId })
+```
+
+### `arenas.register` `{id, name, ...}` / `arenas.unregister` `{id?}` / `arenas.sessions`
+An [arena](#arenas) game type (`BJ.arena` sends it again whenever BeamJoy restarts). `sessions`
+lists your types' rounds : `{sessionId, type, state, arena, options, players}`.
+
+### `arena.setTeam` `{sessionId, playerId, team}` / `arena.setColor` `{sessionId, playerId, color | clear}`
+A player's team (their spawn is kept), or a paint over their team's (`"#ffd700"`), for a flag
+carrier say. `clear: true` gives them their team's color back.
+
+### `arena.setStatus` `{sessionId, playerId, status, label?}`
+`"playing"`, `"out"` (frozen and ghosted, still watching) or `"done"` (made it : the same, but
+ranked first). `label` shows next to their name in the HUD and the results.
+
+### `arena.setScores` `{sessionId, teams?, players?}` / `arena.setText` `{sessionId, text?}`
+What the round's HUD shows : `teams` `{red = 2, blue = 1}`, `players` `{[id] = "3 laps"}`, and a
+line of text (none to take it away).
+
+### `arena.setFloor` `{sessionId, z, toZ?, overS?, forS?}` or `{sessionId, clear}`
+A height under which cars are reported (`ArenaBelow`), once they've stayed under it `forS`
+seconds (default 0). With `toZ` and `overS` it moves there over that many seconds.
+
+### `arena.respawn` `{sessionId, playerId}`
+Puts a player back on one of their spawn points.
+
+### `arena.end` `{sessionId, winners?, result?}`
+Ends the round : `winners` a list of team ids or player IDs, `result` the order you want
+`[{playerId, label?}]` (BeamJoy puts the players you left out after them).
 
 ### Leaderboard entries
 
@@ -581,6 +628,19 @@ Names are display names, not permanent IDs: a guest can change their nickname.
 | `ConfigAction` | `{plugin, action, by: {id, name}, values}` : a button on a plugin's config tab was clicked ; `values` is the tab as it was on their screen, saved or not, secrets left out |
 | `PageOpened` | `{plugin, page, by: {id, name}}` : a player opened a plugin's [page](#pages) |
 | `PageAction` | `{plugin, page, action, values, by: {id, name}}` : a button on a plugin's page was clicked |
+| `ArenaOpened` | `{starter, options}` : a player opened a lobby for one of your [arena](#arenas) types |
+| `ArenaPlayerJoined` / `ArenaPlayerLeft` | `{player}` / `{playerId, reason}` : `"left"`, `"disconnected"` or `"kicked"` (not ready in time) |
+| `ArenaCountdown` | `{players, options, places}` : teams and spawns are set ; `places` is the arena's points, `{<placeId> = [{pos, dir?, radius?}]}` |
+| `ArenaStarted` | `{players, options, places, roundSeconds?}` |
+| `ArenaReached` | `{playerId, place, index}` : a car came into a spot |
+| `ArenaContact` | `{a, b}` : two playing cars came within the type's `contactDistance` |
+| `ArenaBelow` | `{playerId, z, floor}` : a car stayed under the floor |
+| `ArenaReset` | `{playerId, kind}` : a playing car reset |
+| `ArenaTimeUp` | `{}` : the round's time is up ; end it within 5 s or BeamJoy does |
+| `ArenaEnded` | `{reason, result?, winners?}` |
+
+Every arena event also carries `plugin`, `sessionId`, `arena` `{type, id, name}` and `map` ;
+`BJ.onArena` passes on only your own.
 
 Every race event (`RaceGridOpened` to `RaceClosed`) also carries `options`: the plugins' [race
 options](#race-options) for that race, and `phaseIndex`, `phase` and `phaseCount` : the
@@ -1104,6 +1164,51 @@ A click sends you `PageAction` with the button's `id` and the page's fields as t
 them. What a player picked stays while you update the page, as long as it still fits. Clicks and
 page openings faster than a person would make them are dropped. The page shows that it comes from
 your plugin.
+
+## Arenas
+
+An arena type is a game mode of yours that players start from BeamJoy's Activities, on arenas
+they build for it in BeamJoy's editor. BeamJoy runs the lobby, ready-up, team picks, countdown,
+spawns, paint, freezing out players, the HUD and the results ; your plugin runs the rules from
+the events and acts with the `arena.*` methods.
+
+```lua
+BJ.arena({
+    id = "ctf", name = "Capture the flag",
+    teams = { { id = "red", label = "Red", color = "#e53935" }, { id = "blue", label = "Blue", color = "#1e88e5" } },
+    teamPick = true,
+    places = {
+        { id = "redSpawns", label = "Red spawns", kind = "spawns", team = "red" },
+        { id = "blueSpawns", label = "Blue spawns", kind = "spawns", team = "blue" },
+        { id = "redFlag", label = "Red flag", kind = "spots", team = "red", min = 1, max = 1, radius = 6 },
+    },
+    options = { { id = "captures", type = "number", label = "Captures to win", default = 3, min = 1, max = 10 } },
+    contactDistance = 5,
+    defaults = { roundDuration = 10, countdown = 10 },
+})
+BJ.onArena("Reached", function(d) --[[ d.sessionId, d.playerId, d.place, d.index ]] end)
+```
+
+- `places`: lists the builder fills, `kind` `"spawns"` (points with a direction) or `"spots"`
+  (points with a `radius`, default 8). `team` ties a list to a team ; `min` / `max` points (spawns
+  default 1 / 64, spots 0 / 64). At least one spawns list. Up to 8 lists.
+- `teams`: 2 to 4. Without `teamPick` BeamJoy deals players out evenly ; with it they pick in the
+  lobby and BeamJoy fills in whoever didn't.
+- `options`: [race option](#race-options) controls, set per arena by the builder and per round by
+  the starter, except those in `locked` (a list of ids, or `true` for all). Up to 24.
+- `defaults`: `countdown`, `gridReadyTimeout`, `gridTimeout`, `roundDuration` (minutes, 0: none),
+  `endTimeout`, `teamColors`, `disableResets`, `resetRelockSeconds`, `allowStations`.
+- `minPlayers` (default 2), `maxPlayers` (default 32, and never more than the arena's spawn
+  points).
+
+Up to 4 types per plugin. A type that goes away (`BJ.removeArena`, your plugin stopping) ends its
+rounds ; its arenas are kept for when it comes back.
+
+**A round never hangs on you**: when nobody is still playing, or the time is up, BeamJoy ends the
+round 5 s later if you haven't. Players can always leave, and the starter or staff can cancel.
+
+**Drawing in the world** (a flag on the ground, water) is your own client mod's : see Getting
+your plugin installed for shipping one.
 
 ## Times
 

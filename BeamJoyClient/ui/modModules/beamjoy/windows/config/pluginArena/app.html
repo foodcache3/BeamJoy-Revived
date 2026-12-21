@@ -1,0 +1,145 @@
+<style>
+    bj-config-plugin-arena {
+        display: block;
+        height: 100%;
+        overflow: hidden;
+    }
+    bj-config-plugin-arena .editor-root {
+        height: 100%;
+        display: flex;
+        flex-direction: column;
+    }
+    bj-config-plugin-arena .editor-pinned {
+        flex-shrink: 0;
+    }
+    bj-config-plugin-arena .section-panel {
+        flex: 1 1 auto;
+        min-height: 0;
+        overflow-y: auto;
+    }
+    bj-config-plugin-arena .arena-bar bj-select,
+    bj-config-plugin-arena .name-input {
+        flex: 1 1 auto;
+        min-width: 0;
+    }
+    bj-config-plugin-arena .section-bar {
+        border-bottom: thin solid gray;
+    }
+    bj-config-plugin-arena .section-tab {
+        padding: 0.3em 0.6em;
+        border: thin solid gray;
+        border-radius: 0.3em 0.3em 0 0;
+        background-color: rgba(0, 0, 0, 0.1);
+        transition: all 0.2s ease-in-out;
+    }
+    bj-config-plugin-arena .section-tab.active {
+        background-color: rgba(230, 92, 0, 0.44);
+    }
+    bj-config-plugin-arena .section-tab:hover {
+        color: rgb(241 255 164);
+    }
+</style>
+
+<div class="editor-root">
+    <div class="editor-pinned">
+        <div ng-if="!$ctrl.meta.types.length" class="opacity-70 small mb-2">
+            {{'beamjoy.window.config.tabs.pluginArena.noTypes' | translate}}
+        </div>
+
+        <!-- which mode -->
+        <div class="arena-bar d-flex gap-1 mb-2 align-center" ng-if="$ctrl.meta.types.length > 1">
+            <span class="bjr-muted">{{'beamjoy.window.config.tabs.pluginArena.mode' | translate}}</span>
+            <bj-select ng-model="$ctrl.pickedType" options="$ctrl.typeOptions" ng-change="$ctrl.pickType(value)"></bj-select>
+        </div>
+        <h5 ng-if="$ctrl.meta.types.length === 1 && $ctrl.meta.type">{{$ctrl.meta.type.name}} <span class="bjr-muted small">{{$ctrl.meta.type.plugin}}</span></h5>
+
+        <!-- which arena -->
+        <div class="arena-bar d-flex gap-1 mb-2 align-center" ng-if="$ctrl.meta.type">
+            <bj-select ng-if="$ctrl.arenaOptions.length > 0 && !$ctrl.meta.isNew" ng-model="$ctrl.pickedId"
+                options="$ctrl.arenaOptions" ng-change="$ctrl.pickArena(value)"></bj-select>
+            <span class="flex-grow-1" ng-if="$ctrl.arenaOptions.length === 0 || $ctrl.meta.isNew">
+                <b ng-if="$ctrl.meta.isNew && !$ctrl.meta.blank">{{'beamjoy.window.config.tabs.pluginArena.newArena' | translate}}</b>
+            </span>
+            <button class="btn success" ng-click="$ctrl.newArena($event)" title="{{'beamjoy.window.config.tabs.pluginArena.add' | translate}}">
+                <icon name="add"></icon>
+            </button>
+            <button class="btn danger" ng-if="!$ctrl.meta.blank" ng-click="$ctrl.deleteArena($event)"
+                title="{{'beamjoy.window.config.tabs.pluginArena.delete' | translate}}">
+                <icon name="delete"></icon>
+            </button>
+            <button class="btn success" ng-if="!$ctrl.meta.blank" ng-click="$ctrl.save($event)" ng-disabled="!$ctrl.dirty"
+                title="{{'beamjoy.common.save' | translate}}">
+                <icon name="save"></icon>
+            </button>
+        </div>
+
+        <div ng-if="$ctrl.meta.type && $ctrl.meta.blank" class="opacity-70 small mb-2">
+            {{'beamjoy.window.config.tabs.pluginArena.empty' | translate}}
+        </div>
+
+        <div ng-if="$ctrl.meta.type && !$ctrl.meta.blank">
+            <div class="d-flex gap-1 mb-2 align-center">
+                <input type="text" class="name-input" maxlength="40" ng-model="$ctrl.name"
+                    placeholder="{{'beamjoy.window.config.tabs.pluginArena.name' | translate}}"
+                    aria-label="{{'beamjoy.window.config.tabs.pluginArena.name' | translate}}" />
+                <span title="{{'beamjoy.window.config.tabs.pluginArena.enabled.tooltip' | translate}}" class="d-flex align-center gap-1">
+                    {{'beamjoy.window.config.tabs.pluginArena.enabled' | translate}}
+                    <bj-toggle ng-model="$ctrl.enabled"></bj-toggle>
+                </span>
+            </div>
+            <div class="section-bar d-flex flex-wrap">
+                <div class="section-tab cursor-pointer" ng-repeat="section in $ctrl.SECTIONS() track by section"
+                    ng-class="{active: $ctrl.activeSection === section}" ng-click="$ctrl.changeSection($event, section)">
+                    {{$ctrl.sectionLabel(section)}}
+                </div>
+            </div>
+            <bj-point-list-editor-toolbar ng-if="$ctrl.activeSection !== 'settings'" events="$ctrl.pointListEvents"></bj-point-list-editor-toolbar>
+        </div>
+    </div>
+
+    <div class="section-panel" ng-if="$ctrl.meta.type && !$ctrl.meta.blank && $ctrl.activeSection !== 'settings'">
+        <bj-point-list-editor ng-repeat="l in $ctrl.pointLists track by l.key" ng-if="l.key === $ctrl.activeSection" lists="$ctrl.listsByKey[l.key]" events="$ctrl.pointListEvents"></bj-point-list-editor>
+    </div>
+
+    <div class="section-panel" ng-if="$ctrl.meta.type && !$ctrl.meta.blank && $ctrl.activeSection === 'settings'">
+        <table class="w-100">
+            <tr>
+                <td class="text-right" title="{{'beamjoy.window.main.tabs.arenas.roundDuration.tooltip' | translate}}">{{'beamjoy.window.main.tabs.arenas.roundDuration' | translate}}</td>
+                <td><bj-slider ng-model="$ctrl.settings.roundDuration" min="0" max="30" hard-max="120" step="1"></bj-slider></td>
+            </tr>
+            <tr>
+                <td class="text-right" title="{{'beamjoy.window.config.tabs.infectedArena.countdown.tooltip' | translate}}">{{'beamjoy.window.config.tabs.infectedArena.countdown' | translate}}</td>
+                <td><bj-slider ng-model="$ctrl.settings.countdown" min="0" max="30" hard-max="600" step="1"></bj-slider></td>
+            </tr>
+            <tr>
+                <td class="text-right" title="{{'beamjoy.window.config.tabs.infectedArena.gridTimeout.tooltip' | translate}}">{{'beamjoy.window.config.tabs.infectedArena.gridTimeout' | translate}}</td>
+                <td><bj-slider ng-model="$ctrl.settings.gridTimeout" min="10" max="300" hard-max="600" step="10"></bj-slider></td>
+            </tr>
+            <tr>
+                <td class="text-right" title="{{'beamjoy.window.config.tabs.infectedArena.gridReadyTimeout.tooltip' | translate}}">{{'beamjoy.window.config.tabs.infectedArena.gridReadyTimeout' | translate}}</td>
+                <td><bj-slider ng-model="$ctrl.settings.gridReadyTimeout" min="0" max="30" hard-max="600" step="1"></bj-slider></td>
+            </tr>
+            <tr>
+                <td class="text-right" title="{{'beamjoy.window.config.tabs.infectedArena.endTimeout.tooltip' | translate}}">{{'beamjoy.window.config.tabs.infectedArena.endTimeout' | translate}}</td>
+                <td><bj-slider ng-model="$ctrl.settings.endTimeout" min="3" max="30" hard-max="120" step="1"></bj-slider></td>
+            </tr>
+            <tr>
+                <td class="text-right" title="{{'beamjoy.window.config.tabs.infectedArena.resetRelockSeconds.tooltip' | translate}}">{{'beamjoy.window.config.tabs.infectedArena.resetRelockSeconds' | translate}}</td>
+                <td><bj-slider ng-model="$ctrl.settings.resetRelockSeconds" min="0" max="10" hard-max="60" step="1"></bj-slider></td>
+            </tr>
+            <tr>
+                <td class="text-right">{{'beamjoy.window.main.tabs.arenas.disableResets' | translate}}</td>
+                <td><bj-toggle ng-model="$ctrl.settings.disableResets"></bj-toggle></td>
+            </tr>
+            <tr>
+                <td class="text-right" title="{{'beamjoy.window.config.tabs.infectedArena.allowStations.tooltip' | translate}}">{{'beamjoy.window.config.tabs.infectedArena.allowStations' | translate}}</td>
+                <td><bj-toggle ng-model="$ctrl.settings.allowStations"></bj-toggle></td>
+            </tr>
+            <tr ng-if="$ctrl.meta.type.teams.length">
+                <td class="text-right">{{'beamjoy.window.main.tabs.arenas.teamColors' | translate}}</td>
+                <td><bj-toggle ng-model="$ctrl.settings.teamColors"></bj-toggle></td>
+            </tr>
+        </table>
+        <bj-plugin-options ng-if="$ctrl.sections.length" sections="$ctrl.sections" holder="$ctrl.holder" layout="table"></bj-plugin-options>
+    </div>
+</div>

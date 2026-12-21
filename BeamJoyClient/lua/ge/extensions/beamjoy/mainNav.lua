@@ -145,6 +145,7 @@ local function lobbySection()
     if inState(beamjoy_hunterRunner, "LOBBY") then return "hunter" end
     if inState(beamjoy_infectedRunner, "LOBBY") then return "infected" end
     if inState(beamjoy_derbyRunner, "LOBBY") then return "derby" end
+    if inState(beamjoy_pluginArenaRunner, "LOBBY") then return "arenas" end
     return nil
 end
 

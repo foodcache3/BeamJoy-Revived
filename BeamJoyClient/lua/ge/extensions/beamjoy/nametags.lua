@@ -250,6 +250,13 @@ local function drawNametag(mpVeh, orig, cam, self)
         if isParticipant then
             textSrc, bgSrc = infTextColor, infBgColor
         end
+        -- a plugin arena round : the player's team (or plugin-set) color, grey once out
+        if beamjoy_pluginArenaRunner then
+            local inArena, arenaText, arenaBg = beamjoy_pluginArenaRunner.nametagColor(mpVeh)
+            if inArena then
+                textSrc, bgSrc = arenaText, arenaBg
+            end
+        end
         -- Derby : a player who's out keeps a greyed tag over their wreck
         local isOut, derbyTextColor, derbyBgColor = beamjoy_derbyRunner.derbyNametagColor(mpVeh)
         if isOut then

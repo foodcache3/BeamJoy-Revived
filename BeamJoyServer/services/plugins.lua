@@ -617,29 +617,56 @@ local function builtinSource(folder)
 end
 M.builtinSource = builtinSource
 
+--- the client mod an example brought along : the one plain-named zip its `client` folder held,
+--- moved to the work directory's staged/ by the copy job
+---@param stagedDir string
+---@return string? path
+local function stagedBuiltinClient(stagedDir)
+    local ok, files = pcall(FS.ListFiles, stagedDir)
+    if not ok or type(files) ~= "table" then return nil end
+    local zips = {}
+    for _, f in pairs(files) do
+        local name = tostring(f):match("[^/\\]+$")
+        if name and safeClientZip(name) then zips[#zips + 1] = name end
+    end
+    table.sort(zips)
+    return zips[1] and (stagedDir .. "/" .. zips[1]) or nil
+end
+M.stagedBuiltinClient = stagedBuiltinClient
+
 --- an example shipped inside BeamJoy : a folder copy, no network. Through a job like any other, so
---- the server thread never waits on it
+--- the server thread never waits on it. An example with a client mod keeps it as `client/<mod>.zip`
+--- (its source beside it) : the zip goes to Resources/Client, the `client` folder doesn't go to
+--- Resources/Server
 ---@param b {id: string, folder: string, path: string}
 ---@param updating boolean?
 local function installBuiltin(b, updating)
     local staged = "staged/" .. b.folder
+    local client = staged .. "/client"
     local src = builtinSource(b.folder)
+    local qp, q = services_jobs.qp, services_jobs.q
     reply(updating and "plugin.updating" or "plugin.installing", { name = b.folder })
     services_jobs.run({ dir = "plugins", timeout = services_jobs.SHORT_TIMEOUT, windows = {
         "if exist staged rmdir /s /q staged",
         "mkdir staged",
-        "xcopy /e /i /y /q " .. services_jobs.qp(src) .. " " .. services_jobs.qp(staged),
-        "if errorlevel 1 (echo copy> job.done) else (echo ok> job.done)",
+        "xcopy /e /i /y /q " .. qp(src) .. " " .. qp(staged),
+        "if errorlevel 1 (echo copy> job.done & exit /b)",
+        "if exist " .. qp(client .. "/*.zip") .. " move /y " .. qp(client .. "/*.zip") .. " staged >nul",
+        "if exist " .. qp(client) .. " rmdir /s /q " .. qp(client),
+        "echo ok> job.done",
     }, sh = {
         "rm -rf staged",
         "mkdir -p staged",
-        "if cp -R " .. services_jobs.q(src) .. " " .. services_jobs.q(staged) ..
-        "; then echo ok > job.done; else echo copy > job.done; fi",
+        "if ! cp -R " .. q(src) .. " " .. q(staged) .. "; then echo copy > job.done; exit 0; fi",
+        "for z in " .. q(client) .. "/*.zip; do [ -f \"$z\" ] && mv -f \"$z\" staged/; done",
+        "rm -rf " .. q(client),
+        "echo ok > job.done",
     }, onDone = function(status)
         if status ~= "ok" then
             return reply("plugin.copyFailed", { name = b.folder }, true)
         end
-        finishInstall(b.id, b.folder, services_jobs.workDir("plugins") .. "/" .. staged, nil, nil,
+        local dir = services_jobs.workDir("plugins")
+        finishInstall(b.id, b.folder, dir .. "/" .. staged, nil, stagedBuiltinClient(dir .. "/staged"),
             updating)
     end })
 end

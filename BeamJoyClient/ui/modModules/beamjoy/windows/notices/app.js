@@ -32,6 +32,7 @@ angular.module("beamjoy").component("bjNotices", {
             hunter: "beamjoy.notices.kind.hunter",
             infected: "beamjoy.notices.kind.infected",
             derby: "beamjoy.notices.kind.derby",
+            arena: "beamjoy.notices.kind.arena",
             crew: "beamjoy.notices.kind.crew",
             convoy: "beamjoy.notices.kind.convoy",
         };

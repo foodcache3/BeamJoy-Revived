@@ -60,6 +60,8 @@ await import(`/ui/modModules/beamjoy/windows/hunterCountdown/app.js`);
 await import(`/ui/modModules/beamjoy/windows/hunterHud/app.js`);
 await import(`/ui/modModules/beamjoy/windows/infectedCountdown/app.js`);
 await import(`/ui/modModules/beamjoy/windows/infectedHud/app.js`);
+await import(`/ui/modModules/beamjoy/windows/pluginArenaCountdown/app.js`);
+await import(`/ui/modModules/beamjoy/windows/pluginArenaHud/app.js`);
 await import(`/ui/modModules/beamjoy/windows/derbyCountdown/app.js`);
 await import(`/ui/modModules/beamjoy/windows/derbyHud/app.js`);
 await import(`/ui/modModules/beamjoy/windows/busHud/app.js`);
@@ -79,6 +81,7 @@ await import(`/ui/modModules/beamjoy/windows/raceInfo/results/app.js`);
 await import(`/ui/modModules/beamjoy/windows/raceLeaderboard/app.js`);
 await import(`/ui/modModules/beamjoy/windows/pluginOverlays/app.js`);
 await import(`/ui/modModules/beamjoy/windows/infectedInfo/results/app.js`);
+await import(`/ui/modModules/beamjoy/windows/pluginArenaInfo/results/app.js`);
 await import(`/ui/modModules/beamjoy/windows/derbyInfo/results/app.js`);
 
 beamjoyModule.component("beamjoy", {
@@ -135,6 +138,8 @@ beamjoyModule.component("beamjoy", {
                         <bj-hunter-hud></bj-hunter-hud>
                         <bj-infected-countdown></bj-infected-countdown>
                         <bj-infected-hud></bj-infected-hud>
+                        <bj-plugin-arena-countdown></bj-plugin-arena-countdown>
+                        <bj-plugin-arena-hud></bj-plugin-arena-hud>
                         <bj-derby-countdown></bj-derby-countdown>
                         <bj-derby-hud></bj-derby-hud>
                         <bj-bus-hud></bj-bus-hud>

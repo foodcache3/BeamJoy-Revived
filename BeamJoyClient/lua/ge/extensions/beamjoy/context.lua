@@ -47,6 +47,7 @@ local function isScenarioLocked()
         (beamjoy_hunterRunner and beamjoy_hunterRunner.isHuntLocked()) or
         (beamjoy_infectedRunner and beamjoy_infectedRunner.isGameLocked()) or
         (beamjoy_derbyRunner and beamjoy_derbyRunner.isGameLocked()) or
+        (beamjoy_pluginArenaRunner and beamjoy_pluginArenaRunner.isGameLocked()) or
         false
 end
 

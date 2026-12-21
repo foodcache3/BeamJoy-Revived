@@ -11,9 +11,11 @@ angular.module("beamjoy").service("beamjoyNow", function ($rootScope, beamjoySto
     this.hunts = [];
     this.infected = [];
     this.derbies = [];
+    // plugin arena rounds (beamjoy/pluginArenaRunner.lua), joinable while their lobby has room
+    this.arenas = [];
     // delivery convoys forming anywhere on the map (beamjoy/delivery.lua BJDeliveryConvoys)
     this.convoys = [];
-    this.status = { race: null, hunter: null, infected: null, derby: null, convoy: null, delivery: null, bus: null };
+    this.status = { race: null, hunter: null, infected: null, derby: null, arena: null, convoy: null, delivery: null, bus: null };
     // a race's start form being filled in, kept while the Activities panel and the full window
     // swap (both mount their own copy of the races component)
     this.raceDraft = null;
@@ -22,6 +24,9 @@ angular.module("beamjoy").service("beamjoyNow", function ($rootScope, beamjoySto
     $rootScope.$on("BJHunterOpenSessions", (_, list) => (this.hunts = asList(list)));
     $rootScope.$on("BJInfectedOpenSessions", (_, list) => (this.infected = asList(list)));
     $rootScope.$on("BJDerbyOpenSessions", (_, list) => (this.derbies = asList(list)));
+    $rootScope.$on("BJPluginArenaOpenSessions", (_, list) => (this.arenas = asList(list).map((a) =>
+        Object.assign({}, a, { joinable: a.state === "LOBBY" && (a.participantCount || 0) < (a.maxParticipants || 0) }))));
+    $rootScope.$on("BJPluginArenaSessionStatus", (_, s) => (this.status.arena = s || null));
     $rootScope.$on("BJDeliveryConvoys", (_, list) => (this.convoys = asList(list)));
     $rootScope.$on("BJRaceSessionStatus", (_, s) => (this.status.race = s || null));
     $rootScope.$on("BJHunterSessionStatus", (_, s) => (this.status.hunter = s || null));
@@ -41,6 +46,8 @@ angular.module("beamjoy").service("beamjoyNow", function ($rootScope, beamjoySto
             "BJHunterSessionStatusRequest",
             "BJInfectedSessionStatusRequest",
             "BJDerbySessionStatusRequest",
+            "BJPluginArenaOpenSessionsRequest",
+            "BJPluginArenaSessionStatusRequest",
             "BJDeliveryLobbyRequest",
             "BJDeliveryConvoysRequest",
         ].forEach((event) => beamjoyStore.send(event));
@@ -55,6 +62,7 @@ angular.module("beamjoy").service("beamjoyNow", function ($rootScope, beamjoySto
         if (s.hunter && (s.hunter.state === "COUNTDOWN" || s.hunter.state === "HUNT")) return `hunter:${s.hunter.id}`;
         if (s.infected && (s.infected.state === "COUNTDOWN" || s.infected.state === "GAME")) return `infected:${s.infected.id}`;
         if (s.derby && (s.derby.state === "COUNTDOWN" || s.derby.state === "GAME")) return `derby:${s.derby.id}`;
+        if (s.arena && (s.arena.state === "COUNTDOWN" || s.arena.state === "GAME")) return `arena:${s.arena.id}`;
         if (s.delivery) return "delivery";
         if (s.bus) return "bus";
         return null;
@@ -66,6 +74,7 @@ angular.module("beamjoy").service("beamjoyNow", function ($rootScope, beamjoySto
         if (s.hunter) return "hunter";
         if (s.infected) return "infected";
         if (s.derby) return "derby";
+        if (s.arena) return "arenas";
         if (s.convoy || s.delivery) return "jobs";
         if (s.bus) return "busLines";
         return null;
@@ -79,6 +88,7 @@ angular.module("beamjoy").service("beamjoyNow", function ($rootScope, beamjoySto
               this.hunts.filter(lobby).length +
               this.infected.filter(lobby).length +
               this.derbies.filter(lobby).length +
+              this.arenas.filter(lobby).length +
               this.convoys.filter((c) => c.count < c.max).length;
 });
 
@@ -163,6 +173,15 @@ angular.module("beamjoy").component("bjMainNow", {
                     timer: lobbyTimer(s.derby, "LOBBY"),
                 };
             }
+            if (s.arena) {
+                return {
+                    section: "arenas",
+                    title: `${s.arena.typeName || ""} - ${s.arena.arenaName || ""}`,
+                    line: fill(`beamjoy.window.main.now.mine.${s.arena.state === "LOBBY" ? "lobby" : "running"}`,
+                        { count: s.arena.participantCount || 0, max: s.arena.maxParticipants || 0 }),
+                    timer: lobbyTimer(s.arena, "LOBBY"),
+                };
+            }
             if (s.convoy) {
                 return {
                     section: "jobs",
@@ -197,10 +216,10 @@ angular.module("beamjoy").component("bjMainNow", {
         let cacheRows = [];
         this.rows = () => {
             const mineId = (beamjoyNow.status.race || beamjoyNow.status.hunter || beamjoyNow.status.infected ||
-                beamjoyNow.status.derby || {}).id;
+                beamjoyNow.status.derby || beamjoyNow.status.arena || {}).id;
             const convoyId = beamjoyNow.status.convoy ? beamjoyNow.status.convoy.id : null;
-            const key = [beamjoyNow.races, beamjoyNow.hunts, beamjoyNow.infected, beamjoyNow.derbies, beamjoyNow.convoys,
-                mineId, convoyId];
+            const key = [beamjoyNow.races, beamjoyNow.hunts, beamjoyNow.infected, beamjoyNow.derbies, beamjoyNow.arenas,
+                beamjoyNow.convoys, mineId, convoyId];
             if (cacheKey && key.every((v, i) => v === cacheKey[i])) return cacheRows;
             cacheKey = key;
             const rows = [];
@@ -226,6 +245,7 @@ angular.module("beamjoy").component("bjMainNow", {
             beamjoyNow.hunts.forEach((s) => add("hunter", s, translate("beamjoy.window.main.now.kind.hunter")));
             beamjoyNow.infected.forEach((s) => add("infected", s, translate("beamjoy.window.main.now.kind.infected")));
             beamjoyNow.derbies.forEach((s) => add("derby", s, s.raceName || translate("beamjoy.window.main.now.kind.derby")));
+            beamjoyNow.arenas.forEach((s) => add("arena", s, `${s.typeName || ""} - ${s.arenaName || ""}`));
             beamjoyNow.convoys.forEach((c) => {
                 if (c.id === convoyId) return;
                 const open = c.count < c.max;
@@ -251,11 +271,12 @@ angular.module("beamjoy").component("bjMainNow", {
         this.canJoin = (row) => row.forming && !beamjoyNow.busy();
         this.canSpectate = (row) => (!row.forming || row.running) && row.kind === "race" && !beamjoyNow.busy();
         // the Activities section that manages each kind of session, for the lobby open below
-        const SECTION = { race: "races", hunter: "hunter", infected: "infected", derby: "derby" };
+        const SECTION = { race: "races", hunter: "hunter", infected: "infected", derby: "derby", arena: "arenas" };
         this.join = (row) => {
             // joining a convoy works from anywhere : you're brought to the depot when it leaves
             if (row.kind === "convoy") return beamjoyStore.send("BJDeliveryJobsJoin", [row.session.id]);
-            const event = { race: "BJRaceJoin", hunter: "BJHunterJoin", infected: "BJInfectedJoin", derby: "BJDerbyJoin" }[row.kind];
+            const event = { race: "BJRaceJoin", hunter: "BJHunterJoin", infected: "BJInfectedJoin", derby: "BJDerbyJoin",
+                arena: "BJPluginArenaJoin" }[row.kind];
             beamjoyStore.send(event, [row.session.id]);
             // straight to that lobby (direct request), the way joining from a notice already does
             // (notices.lua's own mainNav.focusOn) : nothing starts until you ready up in it, and a
@@ -267,7 +288,7 @@ angular.module("beamjoy").component("bjMainNow", {
         // staff : cancel anyone's race, hunt or infected game (the server checks staff again)
         this.cancelArmed = null;
         let disarm = null;
-        this.canCancel = (row) => row.kind !== "convoy" && beamjoyStore.permissions.isStaff();
+        this.canCancel = (row) => row.kind !== "convoy" && row.kind !== "arena" && beamjoyStore.permissions.isStaff();
         this.cancel = (row) => {
             $timeout.cancel(disarm);
             if (this.cancelArmed !== row.id) {

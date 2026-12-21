@@ -11,6 +11,8 @@ angular.module("beamjoy").component("bjConfigArenas", {
             { id: "hunter", permission: "EditHunterArenas" },
             { id: "infected", permission: "EditInfectedArenas" },
             { id: "derby", permission: "EditDerbyArenas" },
+            // the plugins' game modes (windows/config/pluginArena) : the same rank as infected's
+            { id: "plugins", permission: "EditInfectedArenas" },
         ];
         this.sections = [];
         this.activeSection = null;

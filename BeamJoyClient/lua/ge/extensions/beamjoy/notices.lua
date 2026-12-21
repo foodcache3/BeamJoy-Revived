@@ -38,6 +38,7 @@ local KINDS = {
     hunter = { runner = function() return beamjoy_hunterRunner end, join = "BJHunterJoin", section = "hunter", lobby = "LOBBY" },
     infected = { runner = function() return beamjoy_infectedRunner end, join = "BJInfectedJoin", section = "infected", lobby = "LOBBY" },
     derby = { runner = function() return beamjoy_derbyRunner end, join = "BJDerbyJoin", section = "derby", lobby = "LOBBY" },
+    arena = { runner = function() return beamjoy_pluginArenaRunner end, join = "BJPluginArenaJoin", section = "arenas", lobby = "LOBBY" },
 }
 
 ---@return boolean in any activity : notices would only be noise

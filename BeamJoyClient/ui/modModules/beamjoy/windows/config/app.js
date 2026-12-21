@@ -5,6 +5,7 @@ await import(`/ui/modModules/beamjoy/windows/config/vehiclePresets/app.js`);
 await import(`/ui/modModules/beamjoy/windows/config/hunterArena/app.js`);
 await import(`/ui/modModules/beamjoy/windows/config/infectedArena/app.js`);
 await import(`/ui/modModules/beamjoy/windows/config/derbyArena/app.js`);
+await import(`/ui/modModules/beamjoy/windows/config/pluginArena/app.js`);
 await import(`/ui/modModules/beamjoy/windows/config/arenas/app.js`);
 await import(`/ui/modModules/beamjoy/windows/config/freeroam/app.js`);
 await import(`/ui/modModules/beamjoy/windows/config/permissions/app.js`);
@@ -281,7 +282,7 @@ angular.module("beamjoy").component("bjConfig", {
         };
         // the arena editors used to be tabs of their own : their shortcuts now open the Arenas
         // tab on that section
-        const ARENA_SECTIONS = { hunterArena: "hunter", infectedArena: "infected", derbyArena: "derby" };
+        const ARENA_SECTIONS = { hunterArena: "hunter", infectedArena: "infected", derbyArena: "derby", pluginArena: "plugins" };
         $rootScope.$on("BJOpenTab", (_, tabId) => {
             if (ARENA_SECTIONS[tabId]) {
                 beamjoyStore.arenasSection = ARENA_SECTIONS[tabId];
