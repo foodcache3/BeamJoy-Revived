@@ -7,7 +7,9 @@ Escape the flood, in BeamJoy's Activities > Arenas :
   minutes by default (options). This plugin's client mod (client/bjflood.zip) moves the map's
   water for everyone on the server, and puts it back after.
 - A car that stays under the water line for 5 seconds is out.
-- Reach an escape point : you're safe, with your time.
+- Reach an escape point : you're safe, with your time. With the markers option on (the
+  default), the round's players see a ring and a tall beam on each escape point (markers.set),
+  gone for a player once they're out of the water.
 - The round ends when nobody is still driving, or when the time is up (anyone still driving is
   out). Result : who escaped, fastest first, then the rest by how long they lasted.
 
@@ -15,8 +17,8 @@ Staff build arenas for it in BeamJoy's editor (Config > Arenas > Plugins) : spaw
 and the water start (its height is where the water starts).
 
 What it shows : BJ.arena with no teams, arena.setFloor (a rising floor with a time under it before
-it counts), arena.setStatus out / done with labels, arena.end with a full result, and a client mod
-kept in step with MP.TriggerClientEvent.
+it counts), arena.setStatus out / done with labels, arena.end with a full result, markers.set /
+markers.clear, and a client mod kept in step with MP.TriggerClientEvent.
 
 Install : `bj plugin install bj-flood-escape` in the server console, then restart the server.
 The client mod goes to Resources/Client by itself.
@@ -36,6 +38,8 @@ local CLIENT_EVENT = "BJFLOOD_Water"
 local RESEND_S = 5
 
 local function log(msg) print("[" .. NAME .. "] " .. msg) end
+
+local MARKER_COLOR = "#73eb9e"
 
 local function call(method, params)
     BJ.call(method, params, function(ok, err)
@@ -59,6 +63,7 @@ end
 ---@field t integer seconds since the start
 ---@field startedSeq integer which round started last
 ---@field over boolean
+---@field markers boolean whether the escape points are marked
 
 ---@type table<string, FloodRound>
 local rounds = {}
@@ -133,6 +138,9 @@ local function setStatus(sessionId, id, status, label)
     p.status = status
     p.at = r.t
     call("arena.setStatus", { sessionId = sessionId, playerId = id, status = status, label = label })
+    -- out of the water either way : the escape markers go for them (BeamJoy takes the rest down
+    -- itself when the round ends)
+    if r.markers then call("markers.clear", { playerId = id }) end
     if playingCount(r) == 0 then finish(sessionId) end
 end
 
@@ -165,6 +173,14 @@ local function onStarted(d)
         r.order[#r.order + 1] = p.id
     end
     rounds[d.sessionId] = r
+    -- a ring and a beam on each escape point, for the round's players
+    r.markers = opts.markers ~= false
+    if r.markers then
+        for i, e in ipairs(places.escapes or {}) do
+            call("markers.set", { id = "escape" .. i, sessionId = d.sessionId, pos = e.pos, beam = true,
+                ring = { radius = tonumber(e.radius) or 8, color = MARKER_COLOR } })
+        end
+    end
     -- the water stays at its start during the head start, then rises
     if r.headS > 0 then
         call("arena.setFloor", { sessionId = d.sessionId, z = r.z0, forS = DROWN_S })
@@ -258,6 +274,8 @@ function onInit()
             { id = "rise", type = "number", label = "Water rise (m)", default = 25, min = 1, max = 200 },
             { id = "riseMinutes", type = "number", label = "Rise time (minutes)", default = 4, min = 1, max = 30 },
             { id = "headStart", type = "number", label = "Head start (s)", default = 15, min = 0, max = 120 },
+            { id = "markers", type = "toggle", label = "Escape markers", default = true,
+                tooltip = "A ring and a tall beam on each escape point" },
         },
         minPlayers = 1,
         defaults = { roundDuration = 6 },

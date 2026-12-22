@@ -1,4 +1,32 @@
 <style>
+    bj-plugin-options {
+        display: block;
+        min-width: 0;
+    }
+    /* the start menu's look, styled here rather than borrowed from the window around it : a
+       window that doesn't give .bjr-field its column (or shrinks its form to the text) left each
+       slider a bare thumb, its track squeezed out by the value and the # button */
+    bj-plugin-options .pluginopt-fields,
+    bj-plugin-options .pluginopt-section {
+        display: flex;
+        flex-direction: column;
+        gap: 0.8em;
+    }
+    bj-plugin-options .pluginopt-section h4 {
+        margin: 0;
+    }
+    bj-plugin-options .pluginopt-fields .bjr-field {
+        display: flex;
+        flex-direction: column;
+        gap: 0.3em;
+    }
+    bj-plugin-options .pluginopt-fields .bjr-field > .name {
+        font-size: 0.8em;
+        color: var(--bjr-muted, #a7aebf);
+    }
+    bj-plugin-options .pluginopt-fields bj-slider input[type="range"] {
+        min-width: 8em;
+    }
     bj-plugin-options .pluginopt-note {
         opacity: 0.7;
         font-size: 0.85em;
@@ -20,8 +48,8 @@
 </style>
 
 <!-- the start menu's look -->
-<div ng-if="$ctrl.layout !== 'table'">
-    <div ng-repeat="s in $ctrl.shownSections track by s.key">
+<div class="pluginopt-fields" ng-if="$ctrl.layout !== 'table'">
+    <div class="pluginopt-section" ng-repeat="s in $ctrl.shownSections track by s.key">
         <h4 title="{{s.plugin}}">{{s.title}}</h4>
         <p class="pluginopt-note" ng-if="s.note">{{s.note}}</p>
         <div ng-repeat="o in s.options track by o.id" ng-class="o.type === 'toggle' ? 'bjr-toggle-row' : 'bjr-field'">

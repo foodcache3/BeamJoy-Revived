@@ -8,7 +8,7 @@ the live server per the usual workflow: see each entry.
 
 ## [Unreleased]
 
-Server build 2518, client build 2803. Both sides change: deploy the server and `BJ.zip`, then
+Server build 2519, client build 2804. Both sides change: deploy the server and `BJ.zip`, then
 restart.
 
 ### Added
@@ -21,10 +21,14 @@ restart.
   paint, who is out or done, scores, and the result. A round never hangs on a plugin: BeamJoy ends
   it when nobody is playing or the time is up
 - Plugin API: `gps.follow` keeps a player's GPS route on another player's car
+- Plugin API: `markers.set` and `markers.clear` put a waypoint ring, a tall GPS-style beam, or
+  both at a point, drawn by each player's BeamJoy, so no client mod is needed. Markers set for an
+  arena round go when it ends
 - Two new example plugins, each with a client mod: BJCaptureTheFlag (red against blue, the
   carrier painted gold with a flag over the car and followed by the enemy's GPS) and
   BJFloodEscape (the map's water rises; 5 s under it and you're out, reach an escape point to be
-  safe). Install with `bj plugin install bj-capture-the-flag` or `bj-flood-escape`
+  safe; an option, on by default, marks each escape point with a ring and a tall beam).
+  Install with `bj plugin install bj-capture-the-flag` or `bj-flood-escape`
 - `bj plugin install` of an example that has a client mod puts the mod in `Resources/Client`
 - `bj plugin remove <id>` in the server console deletes a plugin that `bj plugin install` put
   there: its folder, and its client mod if it has one. It keeps running until the server restarts.
@@ -51,6 +55,8 @@ restart.
 
 ### Fixed
 
+- A plugin's sliders in a start menu could shrink to a bare dot with no track. They keep their
+  track now, and their labels look like the rest of the menu
 - Switching maps could save the old map's races under the new map's name: anything saved during
   the 10 second countdown (a race time, an edit) went to the new map's file. The map now changes
   when the countdown ends, when the data reloads, and a second switch during the countdown is

@@ -1,4 +1,5 @@
---- Activity overlays from the server's plugins, and the GPS route one can set (the API's gps.set).
+--- Activity overlays from the server's plugins, the GPS route one can set (the API's gps.set), and
+--- the markers they place (markers.set : a waypoint ring, a GPS-style beam, or both).
 --- Activity overlays from the server's plugins (BeamJoy's plugin API, overlay.show : the server's
 --- services/pluginOverlay.lua checks and sends them). Kept here as they come (the UI is rebuilt on
 --- every reload, this isn't), and handed whole to windows/pluginOverlays whenever they change or it
@@ -6,13 +7,15 @@
 --- where it was, not from when the UI happened to get it.
 
 local M = {
-    dependencies = { "beamjoy_communications", "beamjoy_communications_ui" },
+    dependencies = { "shape", "beamjoy_communications", "beamjoy_communications_ui" },
     ---@type table<string, {data: table, receivedAt: integer}> key ("<plugin>/<id>") -> overlay
     overlays = {},
     ---@type {target: integer, plugin: string}? the API's gps.follow : whose car the route follows
     follow = nil,
     followLastPos = nil,
     followLastMs = 0,
+    ---@type table<string, table<string, {pos: vec3, ring: table?, beam: boolean}>> plugin -> id -> marker
+    markers = {},
 }
 
 local FOLLOW_EVERY_MS = 1000
@@ -88,6 +91,56 @@ local function updateFollow()
     end
 end
 
+local MAX_MARKERS = 64
+
+local function hexColor(hex)
+    local r, g, b = tostring(hex):match("^#(%x%x)(%x%x)(%x%x)$")
+    if not r then return BJColor(1, .8, 0) end
+    return BJColor(tonumber(r, 16) / 255, tonumber(g, 16) / 255, tonumber(b, 16) / 255)
+end
+
+--- every plugin's markers, redrawn on their own shape layer (only on change : the layer is drawn
+--- every frame by the shape module itself)
+local function drawMarkers()
+    local layer = shape.layer("pluginMarkers")
+    layer.reset()
+    for _, list in pairs(M.markers) do
+        for _, m in pairs(list) do
+            if m.ring then layer.addRing(m.pos, m.ring.radius, hexColor(m.ring.color)) end
+            if m.beam then layer.addBeam(m.pos) end
+        end
+    end
+end
+
+--- the API's markers.set / markers.clear
+---@param data table {action: "set"|"clear", plugin: string, id: string?, pos: table?, ring: table?, beam: boolean?}
+local function onMarker(data)
+    if type(data) ~= "table" or type(data.plugin) ~= "string" then return end
+    if data.action == "set" and type(data.id) == "string" and type(data.pos) == "table" then
+        local x, y, z = tonumber(data.pos.x), tonumber(data.pos.y), tonumber(data.pos.z)
+        if not x or not y or not z then return end
+        local list = M.markers[data.plugin] or {}
+        if not list[data.id] and table.length(list) >= MAX_MARKERS then
+            LogWarn("beamjoy_pluginOverlays : " .. data.plugin .. " has " .. MAX_MARKERS .. " markers already")
+            return
+        end
+        local ring = type(data.ring) == "table" and tonumber(data.ring.radius) and
+            { radius = math.max(1, tonumber(data.ring.radius)), color = data.ring.color } or nil
+        list[data.id] = { pos = vec3(x, y, z), ring = ring, beam = data.beam == true }
+        M.markers[data.plugin] = list
+    elseif data.action == "clear" then
+        if type(data.id) == "string" then
+            if M.markers[data.plugin] then M.markers[data.plugin][data.id] = nil end
+        else
+            M.markers[data.plugin] = nil
+        end
+    else
+        return
+    end
+    local ok, err = pcall(drawMarkers)
+    if not ok then LogError("beamjoy_pluginOverlays : the plugin markers couldn't be drawn : " .. tostring(err)) end
+end
+
 ---@param action "show"|"hide"
 ---@param data table|string the overlay, or the key of the one to take down
 local function onMessage(action, data)
@@ -121,6 +174,7 @@ local function onInit()
     beamjoy_communications.addHandler("pluginOverlay", onMessage)
     beamjoy_communications.addHandler("pluginGps", onGps)
     beamjoy_communications.addHandler("pluginGpsFollow", onGpsFollow)
+    beamjoy_communications.addHandler("pluginMarker", onMarker)
     beamjoy_communications.addHandler("sendCache", onCache)
     beamjoy_communications_ui.addHandler("BJPluginOverlaysRequest", push)
 end
@@ -128,6 +182,8 @@ end
 local function onServerLeave()
     M.follow = nil
     M.overlays = {}
+    M.markers = {}
+    pcall(drawMarkers)
     push()
 end
 

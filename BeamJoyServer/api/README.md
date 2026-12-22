@@ -148,8 +148,8 @@ you; copying it into `Resources/Server/` by hand, next to `BeamJoyServer`, does 
   painted gold and followed by the enemy's GPS, captures as team scores. Its client mod
   (`client/bjctf.zip`, source beside it) draws the flag over the carrier's car.
 - `example/BJFloodEscape/` is an arena mode with no teams: rising water (`arena.setFloor`), out
-  after 5 s under it, done at an escape point, a full result. Its client mod (`client/bjflood.zip`)
-  moves the map's water for the round.
+  after 5 s under it, done at an escape point, a full result, and the escape points marked with
+  `markers.set`. Its client mod (`client/bjflood.zip`) moves the map's water for the round.
 
 An example with a `client/` folder keeps its client mod there as one zip: `bj plugin install`
 puts that zip in `Resources/Client` and leaves the folder out of `Resources/Server`.
@@ -525,6 +525,21 @@ the server or the arena round it was set for ends.
 ```lua
 -- the blue team chases the red flag carrier
 BJ.call("gps.follow", { sessionId = sid, team = "blue", target = carrierId })
+```
+
+### `markers.set` `{id, pos, ring?, beam?, players? | playerId? | sessionId?, audience?, racerKey?, team?}` / `markers.clear` `{id?, ...}`
+A marker in the world, drawn by each player's BeamJoy (no client mod needed) : a waypoint ring
+(`ring`: `true`, or `{radius?, color?}`, 5 m and `"#ffcc00"` by default, the circle a hunter
+waypoint shows), a GPS-style beam (`beam: true`, the tall white column seen from far away and
+gone within 100 m), or both. `id` (letters, digits, `_` or `-`) names it among your plugin's
+markers : set again, it moves or changes. `markers.clear` takes one away (`id`) or all of
+yours. Both are targeted like `hud.message`. Markers set for an arena round's `sessionId` go by
+themselves when the round ends. 64 per plugin at most.
+
+```lua
+BJ.call("markers.set", { id = "exit", sessionId = sid, pos = { x = 120.5, y = -344.0, z = 71.2 },
+    ring = { radius = 8, color = "#73eb9e" }, beam = true })
+BJ.call("markers.clear", { playerId = id })   -- all of yours, for that player
 ```
 
 ### `arenas.register` `{id, name, ...}` / `arenas.unregister` `{id?}` / `arenas.sessions`

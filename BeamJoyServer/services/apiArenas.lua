@@ -193,6 +193,7 @@ local function emitArena(name, session, data)
         for viewer, f in pairs(M.follows) do
             if f.sessionId == session.id then M.follows[viewer] = nil end
         end
+        if services_api.clearSessionMarkers then services_api.clearSessionMarkers(session.id) end
     end
 end
 

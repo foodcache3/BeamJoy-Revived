@@ -1347,61 +1347,153 @@ end
 --- the game's own GPS route (the blue line on the road and the arrow on the minimap) on a
 --- player's client : set to a point, or cleared. Targeted like hud.message - everyone, a list of
 --- players, one player, or a race's racers and / or spectators
+--- who a gps.set or markers.set goes to : everyone (nil), a list of players, one player, a race's
+--- racers and / or spectators (or one racer), or an arena round's players (or one team)
+---@param params table
+---@return boolean ok, integer[]? audience, string? code, string? err
+local function targetAudience(params)
+    local targets = (params.players ~= nil and 1 or 0) + (not absent(params.playerId) and 1 or 0) +
+        (not absent(params.sessionId) and 1 or 0)
+    if targets > 1 then return false, nil, "badParams", "players, playerId or sessionId : one of them" end
+    if params.players ~= nil then
+        if type(params.players) ~= "table" then return false, nil, "badParams", "players must be a list of player IDs" end
+        local audience = {}
+        for _, v in ipairs(params.players) do
+            local id = tonumber(v)
+            if not id then return false, nil, "badParams", "players must be a list of player IDs" end
+            audience[#audience + 1] = math.floor(id)
+        end
+        return true, audience
+    elseif not absent(params.playerId) then
+        local id = tonumber(params.playerId)
+        if not id then return false, nil, "badParams", "playerId must be a player ID" end
+        return true, { math.floor(id) }
+    elseif not absent(params.sessionId) and services_apiArenas and services_apiArenas.arenaAudience(params.sessionId, params.team) then
+        return true, services_apiArenas.arenaAudience(params.sessionId, params.team)
+    elseif not absent(params.sessionId) then
+        local session = findSession(params.sessionId)
+        if not session then return false, nil, "notFound", "no race session " .. tostring(params.sessionId) end
+        if not absent(params.racerKey) then
+            local id, code, err = racerIdParam(session, params)
+            if not id then return false, nil, code, err end
+            return true, { id }
+        end
+        local which = absent(params.audience) and "all" or params.audience
+        if which ~= "all" and which ~= "racers" and which ~= "spectators" then
+            return false, nil, "badParams", "audience must be \"racers\", \"spectators\" or \"all\""
+        end
+        return true, services_raceGrid.audienceOf(session, which)
+    end
+    return true, nil
+end
+
+---@param audience integer[]? nil : everyone
+---@param event string
+---@param payload table
+local function sendTo(audience, event, payload)
+    if audience then
+        if #audience > 0 then communications_tx.sendToPlayers(audience, event, payload) end
+    else
+        communications_tx.sendToPlayer(communications_tx.ALL_PLAYERS, event, payload)
+    end
+end
+
+---@param p any
+---@return table? pos {x, y, z}, string? err
+local function posParam(p)
+    if type(p) ~= "table" then return nil, "pos {x, y, z}" end
+    local x, y, z = tonumber(p.x or p[1]), tonumber(p.y or p[2]), tonumber(p.z or p[3])
+    if not x or not y or not z or x ~= x or y ~= y or z ~= z then return nil, "pos needs x, y and z" end
+    return { x = x, y = y, z = z }
+end
+
 M.methods["gps.set"] = function(params, ctx)
     local plugin, perr = pluginOf(ctx)
     if not plugin then return nil, "badParams", perr end
     local clear = params.clear == true
     local pos
     if not clear then
-        local p = params.pos
-        if type(p) ~= "table" then return nil, "badParams", "pos {x, y, z}, or clear = true" end
-        local x, y, z = tonumber(p.x or p[1]), tonumber(p.y or p[2]), tonumber(p.z or p[3])
-        if not x or not y or not z then return nil, "badParams", "pos needs x, y and z" end
-        pos = { x = x, y = y, z = z }
+        if type(params.pos) ~= "table" then return nil, "badParams", "pos {x, y, z}, or clear = true" end
+        local why
+        pos, why = posParam(params.pos)
+        if not pos then return nil, "badParams", why end
     end
-
-    local targets = (params.players ~= nil and 1 or 0) + (not absent(params.playerId) and 1 or 0) +
-        (not absent(params.sessionId) and 1 or 0)
-    if targets > 1 then return nil, "badParams", "players, playerId or sessionId : one of them" end
-    ---@type integer[]? nil : everyone on the server
-    local audience
-    if params.players ~= nil then
-        if type(params.players) ~= "table" then return nil, "badParams", "players must be a list of player IDs" end
-        audience = {}
-        for _, v in ipairs(params.players) do
-            local id = tonumber(v)
-            if not id then return nil, "badParams", "players must be a list of player IDs" end
-            audience[#audience + 1] = math.floor(id)
-        end
-    elseif not absent(params.playerId) then
-        local id = tonumber(params.playerId)
-        if not id then return nil, "badParams", "playerId must be a player ID" end
-        audience = { math.floor(id) }
-    elseif not absent(params.sessionId) and services_apiArenas and services_apiArenas.arenaAudience(params.sessionId, params.team) then
-        audience = services_apiArenas.arenaAudience(params.sessionId, params.team)
-    elseif not absent(params.sessionId) then
-        local session = findSession(params.sessionId)
-        if not session then return nil, "notFound", "no race session " .. tostring(params.sessionId) end
-        if not absent(params.racerKey) then
-            local id, code, err = racerIdParam(session, params)
-            if not id then return nil, code, err end
-            audience = { id }
-        else
-            local which = absent(params.audience) and "all" or params.audience
-            if which ~= "all" and which ~= "racers" and which ~= "spectators" then
-                return nil, "badParams", "audience must be \"racers\", \"spectators\" or \"all\""
-            end
-            audience = services_raceGrid.audienceOf(session, which)
-        end
-    end
-
-    local payload = { pos = pos, plugin = plugin }
-    if audience then
-        if #audience > 0 then communications_tx.sendToPlayers(audience, "pluginGps", payload) end
-    else
-        communications_tx.sendToPlayer(communications_tx.ALL_PLAYERS, "pluginGps", payload)
-    end
+    local ok, audience, code, err = targetAudience(params)
+    if not ok then return nil, code, err end
+    sendTo(audience, "pluginGps", { pos = pos, plugin = plugin })
     return { players = audience and #audience or nil }
+end
+
+--- markers in the world, drawn by each player's BeamJoy : a waypoint ring (a hunter waypoint's
+--- circle), a GPS-style beam (the tall column, seen from afar), or both. A plugin's marker is
+--- known by its id : set again, it's replaced ; markers.clear takes it (or all of them) away.
+--- Set for an arena round's sessionId, they go by themselves when the round ends
+M.MAX_MARKERS = 64
+local MARKER_COLOR = "#ffcc00"
+---@type table<string, {plugin: string, id: string, audience: integer[]?}[]> arena sessionId -> its markers
+M.sessionMarkers = {}
+
+local function markerColor(v)
+    if absent(v) then return MARKER_COLOR end
+    if type(v) ~= "string" or not v:match("^#%x%x%x%x%x%x$") then return nil end
+    return v:lower()
+end
+
+M.methods["markers.set"] = function(params, ctx)
+    local plugin, perr = pluginOf(ctx)
+    if not plugin then return nil, "badParams", perr end
+    local id = type(params.id) == "string" and params.id:match("^[%w_%-]+$") and #params.id <= 32 and params.id
+    if not id then return nil, "badParams", "id : a word (letters, digits, _ or -, 32 at most)" end
+    local pos, why = posParam(params.pos)
+    if not pos then return nil, "badParams", why end
+    local ring
+    if params.ring ~= nil and params.ring ~= false then
+        local r = params.ring == true and {} or params.ring
+        if type(r) ~= "table" then return nil, "badParams", "ring : true, or {radius?, color?}" end
+        local radius = absent(r.radius) and 5 or tonumber(r.radius)
+        if not radius or radius ~= radius or radius < 1 or radius > 200 then
+            return nil, "badParams", "ring.radius : 1 to 200 metres"
+        end
+        local color = markerColor(r.color)
+        if not color then return nil, "badParams", "ring.color : \"#rrggbb\"" end
+        ring = { radius = radius, color = color }
+    end
+    local beam = params.beam == true
+    if not ring and not beam then return nil, "badParams", "a ring, a beam, or both" end
+    local ok, audience, code, err = targetAudience(params)
+    if not ok then return nil, code, err end
+    if not absent(params.sessionId) and services_apiArenas and services_apiArenas.arenaAudience(params.sessionId) then
+        local list = M.sessionMarkers[params.sessionId] or {}
+        M.sessionMarkers[params.sessionId] = list
+        list[#list + 1] = { plugin = plugin, id = id, audience = audience }
+    end
+    sendTo(audience, "pluginMarker", { action = "set", plugin = plugin, id = id, pos = pos, ring = ring, beam = beam,
+        max = M.MAX_MARKERS })
+    return { players = audience and #audience or nil }
+end
+
+M.methods["markers.clear"] = function(params, ctx)
+    local plugin, perr = pluginOf(ctx)
+    if not plugin then return nil, "badParams", perr end
+    local id
+    if not absent(params.id) then
+        id = type(params.id) == "string" and params.id:match("^[%w_%-]+$") and params.id
+        if not id then return nil, "badParams", "id : a marker's id, or none for all of this plugin's" end
+    end
+    local ok, audience, code, err = targetAudience(params)
+    if not ok then return nil, code, err end
+    sendTo(audience, "pluginMarker", { action = "clear", plugin = plugin, id = id })
+    return { players = audience and #audience or nil }
+end
+
+--- an arena round's end : the markers set for it go
+---@param sessionId string
+function M.clearSessionMarkers(sessionId)
+    local list = M.sessionMarkers[sessionId]
+    M.sessionMarkers[sessionId] = nil
+    for _, m in ipairs(list or {}) do
+        sendTo(m.audience, "pluginMarker", { action = "clear", plugin = m.plugin, id = m.id })
+    end
 end
 
 -- ---------------------------------------------------------------------------------------------
