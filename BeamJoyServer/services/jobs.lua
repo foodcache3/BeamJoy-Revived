@@ -64,6 +64,12 @@ local function resourcesClient()
 end
 M.resourcesClient = resourcesClient
 
+--- the BeamMP server's own folder, the one holding Resources/ (and ServerConfig.toml)
+---@return string
+function M.serverRoot()
+    return parent(parent(resourcesServer()))
+end
+
 --- a job's work directory, created if it isn't there : BeamJoyData/<name>
 ---@param name string
 ---@return string

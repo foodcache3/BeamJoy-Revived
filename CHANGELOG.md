@@ -8,7 +8,7 @@ the live server per the usual workflow: see each entry.
 
 ## [Unreleased]
 
-Server build 2519, client build 2804. Both sides change: deploy the server and `BJ.zip`, then
+Server build 2520, client build 2804. Both sides change: deploy the server and `BJ.zip`, then
 restart.
 
 ### Added
@@ -24,12 +24,18 @@ restart.
 - Plugin API: `markers.set` and `markers.clear` put a waypoint ring, a tall GPS-style beam, or
   both at a point, drawn by each player's BeamJoy, so no client mod is needed. Markers set for an
   arena round go when it ends
-- Two new example plugins, each with a client mod: BJCaptureTheFlag (red against blue, the
+- Two new example plugins, each with a client mod: BJCaptureTheFlag (red against blue, each
+  flag's spot marked with a ring and a tall beam in its team's color while the flag is home, the
   carrier painted gold with a flag over the car and followed by the enemy's GPS) and
   BJFloodEscape (the map's water rises; 5 s under it and you're out, reach an escape point to be
   safe; an option, on by default, marks each escape point with a ring and a tall beam).
   Install with `bj plugin install bj-capture-the-flag` or `bj-flood-escape`
 - `bj plugin install` of an example that has a client mod puts the mod in `Resources/Client`
+- `bj plugin install bjrme` installs Motorsport Expansion the way its own guide says: the play
+  edition's zip for the server's system (Windows or Linux), unpacked into the server folder. Its
+  plugin and client mod go in as usual, its donor cars, tools and start script beside them, and
+  nothing of the server's own is written over. `bj plugin update` does the same, and
+  `bj plugin remove` leaves those server-folder files where they are and names them
 - `bj plugin remove <id>` in the server console deletes a plugin that `bj plugin install` put
   there: its folder, and its client mod if it has one. It keeps running until the server restarts.
   A plugin copied in by hand is never touched

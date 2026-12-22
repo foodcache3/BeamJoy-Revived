@@ -3,6 +3,8 @@ BJCaptureTheFlag : an example plugin for BeamJoy's plugin API, a game mode of it
 type). Meant to be read, then copied and changed.
 
 Capture the flag, red against blue, in BeamJoy's Activities > Arenas :
+- Each flag's spot has a ring and a tall beam in its team's color while the flag is home (an
+  option, on by default).
 - Drive into the enemy flag's spot : you carry their flag. Your car turns gold, a flag floats over
   it for everyone (this plugin's client mod, client/bjctf.zip), the enemy's GPS follows you and
   yours points home.
@@ -18,8 +20,8 @@ spawns, and the two flag spots.
 
 What it shows : BJ.arena (teams, places, options, defaults), BJ.onArena (Started, Reached,
 Contact, Reset, PlayerLeft, TimeUp, Ended), arena.setColor / setScores / setText / end, gps.set
-and gps.follow per player, hud.message to a session, and a client mod fed with
-MP.TriggerClientEvent.
+and gps.follow per player, markers.set / markers.clear for a session, hud.message to a session,
+and a client mod fed with MP.TriggerClientEvent.
 
 Install : `bj plugin install bj-capture-the-flag` in the server console, then restart the server.
 The client mod goes to Resources/Client by itself.
@@ -46,6 +48,8 @@ local TEAMS = {
 local ENEMY = { red = "blue", blue = "red" }
 local LABEL = { red = "Red", blue = "Blue" }
 local FLAG_PLACE = { red = "redFlag", blue = "blueFlag" }
+--- how close counts as reaching a flag's spot, and so the size of its ring
+local FLAG_RADIUS = 6
 
 local function log(msg) print("[" .. NAME .. "] " .. msg) end
 
@@ -62,6 +66,7 @@ end
 ---@field captures table<string, integer>
 ---@field toWin integer
 ---@field ownHome boolean your own flag has to be home to score
+---@field markers boolean a ring and a beam on each flag's spot while the flag is home
 ---@field gps table<integer, string> what each player's GPS shows now
 ---@field over boolean
 
@@ -127,6 +132,22 @@ local function pushScores(sessionId)
     call("arena.setText", { sessionId = sessionId, text = string.format("First to %d", r.toWin) })
 end
 
+--- the ring and beam on a flag's spot : shown while the flag is home, gone while it's carried.
+--- BeamJoy clears a round's markers by itself when the round ends
+---@param sessionId string
+---@param team string the flag's team
+---@param home boolean
+local function flagMarker(sessionId, team, home)
+    local r = rounds[sessionId]
+    if not r or not r.markers or not r.home[team] then return end
+    if home then
+        call("markers.set", { sessionId = sessionId, id = FLAG_PLACE[team], pos = r.home[team], beam = true,
+            ring = { radius = FLAG_RADIUS, color = TEAMS[team == "red" and 1 or 2].color } })
+    else
+        call("markers.clear", { sessionId = sessionId, id = FLAG_PLACE[team] })
+    end
+end
+
 local function say(sessionId, text, color)
     call("hud.message", { sessionId = sessionId, text = text, color = color, durationS = 4 })
 end
@@ -142,6 +163,7 @@ local function returnFlag(sessionId, team, why)
     r.carrier[team] = nil
     if r.players[pid] then call("arena.setColor", { sessionId = sessionId, playerId = pid, clear = true }) end
     if why then say(sessionId, why, TEAMS[team == "red" and 1 or 2].color) end
+    if not r.over then flagMarker(sessionId, team, true) end
     refreshGps(sessionId)
     sendFlags()
 end
@@ -150,6 +172,7 @@ local function pickUp(sessionId, pid, team)
     local r = rounds[sessionId]
     r.carrier[team] = pid
     call("arena.setColor", { sessionId = sessionId, playerId = pid, color = GOLD })
+    flagMarker(sessionId, team, false)
     say(sessionId, string.format("%s has the %s flag!", r.players[pid].name, LABEL[team]), GOLD)
     refreshGps(sessionId)
     sendFlags()
@@ -172,6 +195,7 @@ local function capture(sessionId, pid, team)
         LABEL[team], r.captures[team], r.captures[ENEMY[team]]), TEAMS[team == "red" and 1 or 2].color)
     pushScores(sessionId)
     if r.captures[team] >= r.toWin then return finish(sessionId, team) end
+    flagMarker(sessionId, flag, true)
     refreshGps(sessionId)
     sendFlags()
 end
@@ -190,12 +214,14 @@ local function onStarted(d)
         players = {}, home = { red = spot("red"), blue = spot("blue") },
         carrier = {}, captures = { red = 0, blue = 0 }, gps = {},
         toWin = math.max(1, math.floor(tonumber(opts.capturesToWin) or 3)),
-        ownHome = opts.ownFlagHome ~= false, over = false,
+        ownHome = opts.ownFlagHome ~= false, markers = opts.flagMarkers ~= false, over = false,
     }
     for _, p in ipairs(d.players or {}) do
         if p.team == "red" or p.team == "blue" then r.players[p.id] = { team = p.team, name = p.name } end
     end
     rounds[d.sessionId] = r
+    flagMarker(d.sessionId, "red", true)
+    flagMarker(d.sessionId, "blue", true)
     pushScores(d.sessionId)
     refreshGps(d.sessionId)
 end
@@ -291,12 +317,14 @@ function onInit()
         places = {
             { id = "redSpawns", label = "Red spawns", kind = "spawns", team = "red" },
             { id = "blueSpawns", label = "Blue spawns", kind = "spawns", team = "blue" },
-            { id = "redFlag", label = "Red flag", kind = "spots", team = "red", min = 1, max = 1, radius = 6 },
-            { id = "blueFlag", label = "Blue flag", kind = "spots", team = "blue", min = 1, max = 1, radius = 6 },
+            { id = "redFlag", label = "Red flag", kind = "spots", team = "red", min = 1, max = 1, radius = FLAG_RADIUS },
+            { id = "blueFlag", label = "Blue flag", kind = "spots", team = "blue", min = 1, max = 1, radius = FLAG_RADIUS },
         },
         options = {
             { id = "capturesToWin", type = "number", label = "Captures to win", default = 3, min = 1, max = 10 },
             { id = "ownFlagHome", type = "toggle", label = "Own flag must be home to score", default = true },
+            { id = "flagMarkers", type = "toggle", label = "Flag markers", default = true,
+                tooltip = "A ring and a tall beam on each flag's spot while it's home" },
         },
         contactDistance = 5,
         minPlayers = 2,

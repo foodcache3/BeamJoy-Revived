@@ -112,10 +112,28 @@ local function parseList(data)
                 repo = entry.repo:match("^[%w%-]+/[%w%.%-_]+$")
                 repoOk = repo ~= nil
             end
+            -- how it installs, when not the usual way : `to = "serverRoot"` (the whole zip goes in
+            -- the server folder) and `asset`, the release zip to take on each OS. An install this
+            -- BeamJoy doesn't know leaves the entry out rather than installing it the wrong way
+            local install, installOk = nil, entry.install == nil
+            if type(entry.install) == "table" then
+                local i = entry.install
+                local to = i.to == nil and nil or (i.to == "serverRoot" and "serverRoot" or false)
+                local asset, assetOk = nil, i.asset == nil
+                if type(i.asset) == "table" then
+                    local function zipName(v) return type(v) == "string" and v:match("^[%w%.%-_]+%.zip$") or nil end
+                    asset = { windows = zipName(i.asset.windows), linux = zipName(i.asset.linux) }
+                    assetOk = asset.windows ~= nil and asset.linux ~= nil
+                end
+                if to ~= false and assetOk then
+                    install = { to = to, asset = asset }
+                    installOk = true
+                end
+            end
             local key = id and normalizeId(id)
-            if id and name and author and repoOk and not seen[key] then
+            if id and name and author and repoOk and installOk and not seen[key] then
                 seen[key] = true
-                out[#out + 1] = { id = id, name = name, author = author, repo = repo }
+                out[#out + 1] = { id = id, name = name, author = author, repo = repo, install = install }
             end
         end
     end
@@ -174,17 +192,20 @@ local function assetUrlOk(url, repo)
 end
 M.assetUrlOk = assetUrlOk
 
---- the latest release's tag and the zip to download, from GitHub's releases/latest answer
+--- the latest release's tag and the zip to download, from GitHub's releases/latest answer : the
+--- first zip, or the one called `wanted`
 ---@param data any already parsed
 ---@param repo string
+---@param wanted string? the zip's name, when the list names one
 ---@return {tag: string, url: string}?
-local function readRelease(data, repo)
+local function readRelease(data, repo, wanted)
     if type(data) ~= "table" then return nil end
     local tag = type(data.tag_name) == "string" and #data.tag_name > 0 and data.tag_name or nil
     if not tag then return nil end
     for _, asset in ipairs(type(data.assets) == "table" and data.assets or {}) do
         if type(asset) == "table" and type(asset.name) == "string" and
-            asset.name:sub(-4) == ".zip" and assetUrlOk(asset.browser_download_url, repo) then
+            asset.name:sub(-4) == ".zip" and assetUrlOk(asset.browser_download_url, repo) and
+            (not wanted or asset.browser_download_url:match("[^/]+$") == wanted) then
             return { tag = tag, url = asset.browser_download_url }
         end
     end
@@ -323,6 +344,67 @@ local function layoutOf(entries)
     return { folder = folder, client = nil }
 end
 M.layoutOf = layoutOf
+
+-- A SERVER-ROOT RELEASE -----------------------------------------------------------------------
+
+--- names at the top of the server folder a release may never write over, lower case : the server
+--- itself, its config and log, and Resources (that part is installed the usual way)
+M.ROOT_PROTECTED = { ["beammp-server"] = true, ["beammp-server.exe"] = true, ["serverconfig.toml"] = true,
+    ["server.log"] = true, ["resources"] = true }
+
+--- what an unpacked server-root release puts beside Resources/ : its top-level names, or nil and
+--- the first one it may not write
+---@param extractDir string
+---@return string[]? names, string? refused
+local function rootExtras(extractDir)
+    local names = {}
+    local okD, dirs = pcall(FS.ListDirectories, extractDir)
+    local okF, files = pcall(FS.ListFiles, extractDir)
+    for _, list in ipairs({ okD and dirs or {}, okF and files or {} }) do
+        for _, n in pairs(list) do
+            if n ~= "Resources" then
+                if type(n) ~= "string" or not n:match("^[%w%._%-][%w%._%- ]*$") or n:find("..", 1, true) or
+                    M.ROOT_PROTECTED[n:lower()] then
+                    return nil, tostring(n)
+                end
+                names[#names + 1] = n
+            end
+        end
+    end
+    table.sort(names)
+    return names
+end
+M.rootExtras = rootExtras
+
+--- moves src to dst, merging into a folder already there : a file replaces the one at its place,
+--- a folder's contents go in one by one, and nothing else at dst is touched. Moves keep a file's
+--- mode, so the release's Linux tools stay runnable
+---@param src string
+---@param dst string
+---@return boolean ok, string? the path that failed
+local function mergeInto(src, dst)
+    if not FS.Exists(dst) then
+        return services_jobs.move(src, dst), dst
+    end
+    if FS.IsDirectory(src) then
+        if not FS.IsDirectory(dst) then return false, dst end
+        local okD, dirs = pcall(FS.ListDirectories, src)
+        for _, d in pairs(okD and dirs or {}) do
+            local ok, at = mergeInto(src .. "/" .. d, dst .. "/" .. d)
+            if not ok then return false, at end
+        end
+        local okF, files = pcall(FS.ListFiles, src)
+        for _, f in pairs(okF and files or {}) do
+            local ok, at = mergeInto(src .. "/" .. f, dst .. "/" .. f)
+            if not ok then return false, at end
+        end
+        return true
+    end
+    if FS.IsDirectory(dst) then return false, dst end
+    pcall(FS.Remove, dst)
+    return services_jobs.move(src, dst), dst
+end
+M.mergeInto = mergeInto
 
 --- every path under `root`, the way layoutOf wants them. Depth and count are capped : a plugin is
 --- a handful of files, and a zip built to be enormous shouldn't tie the server up
@@ -547,7 +629,8 @@ M.carryOver = carryOver
 ---@param version string?
 ---@param stagedClient string? the client mod to put in Resources/Client, if the plugin has one
 ---@param updating boolean? `bj plugin update` : says "updated"
-local function finishInstall(id, folder, staged, version, stagedClient, updating)
+---@param root string[]? what a server-root release put in the server folder
+local function finishInstall(id, folder, staged, version, stagedClient, updating, root)
     local dir = services_jobs.workDir("plugins")
     local backup = string.format("%s/backup-%s-%d", dir, id, GetCurrentTime())
     FS.CreateDirectory(backup)
@@ -587,7 +670,7 @@ local function finishInstall(id, folder, staged, version, stagedClient, updating
         end
     end
     state().plugins[id] = { folder = folder, version = version, client = clientName,
-        at = GetCurrentTime() }
+        root = root, at = GetCurrentTime() }
     saveState()
     services_jobs.afterHotReload("plugins",
         { dirs = { "staged", "extract" }, files = { "pkg.zip", "release.json", "list.json" } },
@@ -600,6 +683,7 @@ local function finishInstall(id, folder, staged, version, stagedClient, updating
             end
             if kept > 0 then reply("plugin.keptFiles", { count = kept }) end
             if clientName then reply("plugin.clientMod", { zip = clientName }) end
+            if root and #root > 0 then reply("plugin.rootFiles", { names = table.concat(root, ", ") }) end
             if oldClientLeft then reply("plugin.oldClientLeft", { zip = oldClient }, true) end
             reply("plugin.restartNeeded", { name = folder })
         end)
@@ -703,6 +787,17 @@ local function downloadRelease(e, release, current)
         if not layout then
             return reply("plugin.badLayout", { name = e.name, found = tostring(why) }, true)
         end
+        local toRoot = e.install and e.install.to == "serverRoot"
+        if toRoot and layout.folder:sub(1, #"Resources/Server/") ~= "Resources/Server/" then
+            return reply("plugin.badLayout", { name = e.name,
+                found = "it should unpack into the server folder, with Resources/Server/<the plugin's folder>/ in it" }, true)
+        end
+        local root
+        if toRoot then
+            local refused
+            root, refused = rootExtras(dir .. "/extract")
+            if not root then return reply("plugin.rootProtected", { name = e.name, file = refused }, true) end
+        end
         local folder = layout.folder:match("[^/]+$")
         if not safeFolder(folder) then
             return reply("plugin.badFolder", { folder = tostring(folder) }, true)
@@ -716,8 +811,13 @@ local function downloadRelease(e, release, current)
             return reply("plugin.folderChanged",
                 { name = e.name, old = current.folder, new = folder }, true)
         end
+        -- the rest of a server-root release, merged into the server folder first
+        for _, n in ipairs(root or {}) do
+            local ok, at = mergeInto(dir .. "/extract/" .. n, services_jobs.serverRoot() .. "/" .. n)
+            if not ok then return reply("plugin.rootFailed", { name = e.name, file = tostring(at) }, true) end
+        end
         finishInstall(e.id, folder, dir .. "/extract/" .. layout.folder, release.tag,
-            layout.client and (dir .. "/extract/" .. layout.client) or nil, current ~= nil)
+            layout.client and (dir .. "/extract/" .. layout.client) or nil, current ~= nil, root)
     end })
 end
 
@@ -746,7 +846,12 @@ local function installRemote(e, current)
         if file then file:close() end
         local ok, data = false, nil
         if type(raw) == "string" and #raw > 0 then ok, data = pcall(utils_json.parse, raw) end
-        local release = ok and readRelease(data, e.repo) or nil
+        local wanted = e.install and e.install.asset and
+            e.install.asset[services_jobs.isWindows() and "windows" or "linux"] or nil
+        local release = ok and readRelease(data, e.repo, wanted) or nil
+        if not release and wanted then
+            return reply("plugin.assetMissing", { name = e.name, zip = wanted }, true)
+        end
         if not release then
             return reply("plugin.noAsset", { name = e.name }, true)
         end
@@ -878,6 +983,9 @@ local function remove(id)
     if FS.Exists(backup) then reply("plugin.removedLeftover", { backup = backup }, true) end
     for _, m in ipairs(moves) do
         if m.client then reply("plugin.clientModRemoved", { zip = info.client }) end
+    end
+    if type(info.root) == "table" and #info.root > 0 then
+        reply("plugin.rootFilesKept", { names = table.concat(info.root, ", ") })
     end
     reply("plugin.restartToStop", { name = folder })
 end

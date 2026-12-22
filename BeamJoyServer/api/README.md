@@ -144,8 +144,9 @@ you; copying it into `Resources/Server/` by hand, next to `BeamJoyServer`, does 
 - `example/BJRaceDirector/` runs races of its own: a lobby every half hour (`race.open`), a time
   penalty for each reset past the free ones (`RacerReset`, `race.penalize`), and the new leader
   told on their own HUD (`RacePositionsChanged`, `hud.message` to one player).
-- `example/BJCaptureTheFlag/` is an [arena](#arenas) game mode: red against blue, the flag carrier
-  painted gold and followed by the enemy's GPS, captures as team scores. Its client mod
+- `example/BJCaptureTheFlag/` is an [arena](#arenas) game mode: red against blue, each flag's spot
+  marked with `markers.set` while the flag is home, the flag carrier painted gold and followed by
+  the enemy's GPS, captures as team scores. Its client mod
   (`client/bjctf.zip`, source beside it) draws the flag over the carrier's car.
 - `example/BJFloodEscape/` is an arena mode with no teams: rising water (`arena.setFloor`), out
   after 5 s under it, done at an escape point, a full result, and the escape points marked with
