@@ -108,6 +108,9 @@ local function getRawPOIs(levelIdentifier)
     local dropBus = beamjoy_context and beamjoy_context.isScenarioLocked
         and beamjoy_context.isScenarioLocked()
 
+    -- the game's drag strips' start triggers, while busy elsewhere (beamjoy/freeroamChallenges.lua)
+    local dropDrag = beamjoy_freeroamChallenges and beamjoy_freeroamChallenges.dragBlocked
+
     local out = {}
     for _, p in ipairs(pois or {}) do
         local t = p.data and p.data.type
@@ -115,7 +118,8 @@ local function getRawPOIs(levelIdentifier)
         -- fuel/repair/bus POIs mid-round per above
         if t ~= "mission"
             and not (dropStations and (t == "gasStation" or t == "bjEnergyStation" or t == "bjGarage"))
-            and not (dropBus and t == "bjBusLineStart") then
+            and not (dropBus and t == "bjBusLineStart")
+            and not (dropDrag and type(p.id) == "string" and p.id:sub(1, 6) == "drag##") then
             -- quick travel to the map's own gas stations too (direct request) : the game only gives
             -- its garages one. Lands on the station's middle ; the game's safe teleport moves the
             -- car off anything in the way

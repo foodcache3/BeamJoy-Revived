@@ -55,9 +55,7 @@ end
 
 ---@return boolean nothing else going on that a run would clash with
 local function free()
-    if navigation and navigation.inActivity and navigation.inActivity() then return false end
-    if beamjoy_driftZones and beamjoy_driftZones.run then return false end
-    if beamjoy_raceRunner and (beamjoy_raceRunner.session or beamjoy_raceRunner.spectatingSession) then return false end
+    if navigation.busyFor("race") then return false end
     local raceEditor = require("ge/extensions/beamjoy/ui/raceEditor")
     return raceEditor.race == nil
 end

@@ -25,6 +25,8 @@ local M = {
     dependencies = {},
 
     KINDS = { "drift", "drag" },
+    --- the game's drag strips are off for now (setDragOff)
+    dragBlocked = false,
     SETTINGS = { drift = "enableDriftInFreeroam", drag = "enableDragRaceInFreeroam" },
 
     --- the drift spot being driven, from onDriftSpotStarted until it ends
@@ -272,6 +274,12 @@ local CONTAINER_CHECK_MS = 1000
 local containerCheckAt = 0
 -- the layouts already seen to (once each : addApp reads every layout from disk)
 local containersTried = {}
+-- the layout changed since the last look at it. The game's getCurrentLayout parses its original
+-- layouts from disk on every call (all of them for BeamMP's layout, which has no original : 100 ms),
+-- so it's only called again after a change, never every second
+local layoutChanged = true
+---@type table<string, table<string, function>>
+local baseFunctions = {}
 
 ---@return boolean the game shows a gameplay app (drift, drag, a flash message...) in its containers
 local function gameplayAppShown()
@@ -291,6 +299,7 @@ local function ensureGameplayContainers()
     local layouts = extensions.ui_appLayouts
     local layout = layouts and layouts.getCurrentLayout and layouts.getCurrentLayout()
     if type(layout) ~= "table" or type(layout.filename) ~= "string" or type(layout.apps) ~= "table" then return end
+    layoutChanged = false
     if containersTried[layout.filename] then return end
     containersTried[layout.filename] = true
     local added = {}
@@ -316,10 +325,71 @@ local function onUpdate()
     local now = GetCurrentTimeMillis()
     if now < containerCheckAt then return end
     containerCheckAt = now + CONTAINER_CHECK_MS
-    if gameplayAppShown() then ensureGameplayContainers() end
+    if layoutChanged and gameplayAppShown() then ensureGameplayContainers() end
+end
+
+--- the game calls this one on every layout change (another layout, an edit, a file)
+local function watchLayoutChanges()
+    local apps = extensions.ui_apps
+    local notify = apps and apps.notifyLayoutsChanged
+    if not notify then return end
+    baseFunctions.ui_apps = { notifyLayoutsChanged = notify }
+    apps.notifyLayoutsChanged = function(...)
+        layoutChanged = true
+        return notify(...)
+    end
+end
+
+-- THE GAME'S OWN SPOTS AND STRIPS, OFF WHILE BUSY ------------------------------------------------
+
+local driftOff = false
+
+--- drift : the game's own switch for its multiplayer modes, which also ends a run going on. One being
+--- scored is left to finish first (its scoring job still reads it).
+---@param off boolean
+local function setDriftOff(off)
+    if off == driftOff or not extensions.isExtensionLoaded("gameplay_drift_freeroam_driftSpots") then return end
+    local spots = extensions.gameplay_drift_freeroam_driftSpots
+    if off then
+        if spots.getIsInTheConcludingPhase() then return end
+        spots.onMultiplayerGamemodeStarted()
+    else
+        spots.onMultiplayerGamemodeStopped()
+    end
+    driftOff = off
+end
+
+--- drag : the strips' start triggers are left out of the game's markers (bigmap.lua's getRawPOIs
+--- reads dragBlocked), and a car already in a lane is taken off the strip
+---@param off boolean
+local function setDragOff(off)
+    if off ~= (M.dragBlocked == true) then
+        M.dragBlocked = off
+        if extensions.gameplay_rawPois then extensions.gameplay_rawPois.clear() end
+    end
+    local core = off and extensions.isExtensionLoaded("gameplay_drag_core") and extensions.gameplay_drag_core
+    if core and core.getData() and core.getGameplayContext() == "freeroam" then
+        -- as the game does when the car leaves the strip
+        core.clear({ hooks = true, transitionLock = true, localRace = true, extensions = true, data = true,
+            context = true, ui = true, treeLightStaging = true })
+    end
+end
+
+local function onSlowUpdate()
+    local busy = navigation.busyFor("game")
+    setDriftOff(busy and settings.getValue(M.SETTINGS.drift) == true)
+    setDragOff(busy and settings.getValue(M.SETTINGS.drag) == true)
+end
+
+local function onExtensionUnloaded()
+    setDriftOff(false)
+    setDragOff(false)
+    RollBackNGFunctionsWrappers(baseFunctions)
+    baseFunctions = {}
 end
 
 local function onInit()
+    watchLayoutChanges()
     beamjoy_communications_ui.addHandler("BJChallengeSpotsRequest", pushSpots)
     beamjoy_communications_ui.addHandler("BJChallengeBoardRequest", function(kind, spot)
         beamjoy_communications.send("challengeBoardRequest", kind, spot)
@@ -342,7 +412,9 @@ local function onInit()
 end
 
 M.onInit = onInit
+M.onExtensionUnloaded = onExtensionUnloaded
 M.onUpdate = onUpdate
+M.onSlowUpdate = onSlowUpdate
 M.onDriftSpotStarted = onDriftSpotStarted
 M.onDriftSpotCompleted = onDriftSpotCompleted
 M.onDriftSpotFailed = onDriftSpotEnded

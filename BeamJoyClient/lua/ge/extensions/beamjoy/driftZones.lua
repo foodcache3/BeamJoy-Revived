@@ -397,9 +397,7 @@ end
 ---@return boolean nothing else going on
 local function free()
     if M.editing then return false end
-    if navigation and navigation.inActivity and navigation.inActivity() then return false end
-    if beamjoy_raceRunner and beamjoy_raceRunner.spectatingSession then return false end
-    return not (beamjoy_raceFreeroam and beamjoy_raceFreeroam.run)
+    return not navigation.busyFor("drift")
 end
 
 --- the game's drift scorer, loaded if needed (it's loaded with the game's drift spots, which a

@@ -8,7 +8,7 @@ the live server per the usual workflow: see each entry.
 
 ## [Unreleased]
 
-Server build 2520, client build 2804. Both sides change: deploy the server and `BJ.zip`, then
+Server build 2520, client build 2806. Both sides change: deploy the server and `BJ.zip`, then
 restart.
 
 ### Added
@@ -61,6 +61,12 @@ restart.
 
 ### Fixed
 
+- The game's own drift spots and drag strips no longer start during a delivery, a bus line, a race
+  or any other activity, or while spectating one; one going on ends when you join. Passive races,
+  drift spots and drag strips no longer start in the middle of one another either
+- The game hitched for about 100 ms every second near a drag strip, and anywhere else one of its
+  drag, drift or message panels was showing: BeamJoy looked up the screen layout each time, which
+  the game reads from disk. It now looks only when the layout changes
 - A plugin's sliders in a start menu could shrink to a bare dot with no track. They keep their
   track now, and their labels look like the rest of the menu
 - Switching maps could save the old map's races under the new map's name: anything saved during

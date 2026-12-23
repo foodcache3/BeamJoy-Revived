@@ -212,8 +212,7 @@ end
 
 ---@return boolean nothing else going on
 local function free()
-    if navigation and navigation.inActivity and navigation.inActivity() then return false end
-    return not (beamjoy_raceRunner and beamjoy_raceRunner.spectatingSession)
+    return not navigation.busyFor("drag")
 end
 
 -- RUNNING A LANE ------------------------------------------------------------------------------
