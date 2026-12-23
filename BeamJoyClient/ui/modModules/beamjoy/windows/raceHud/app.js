@@ -395,7 +395,7 @@ angular.module("beamjoy").component("bjRaceHud", {
         // too, so a stray press can't end a run or haul you in : letting go early cancels.
         // holdProgress (0..1) fills the button. Pit and Close are half a second, as the pit menu's
         // Confirm (direct request : quicker) : neither changes anything on its own
-        const HOLD_MS = { tow: 2000, retire: 5000, pit: 500, close: 500 };
+        const HOLD_MS = { tow: 2000, retire: 2500, pit: 500, close: 500 };
         this.holding = null;
         this.holdProgress = 0;
         let holdStart = null;

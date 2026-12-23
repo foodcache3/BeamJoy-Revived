@@ -3324,11 +3324,42 @@ local function sessionProps()
         local arena = table.find(beamjoy_derby.data or {}, function(a) return a.id == session.arenaId end)
         local list = arena and own(arena.props)
         if list then return list, string.format("derby:%s:%s", session.id, tostring(list)) end
+        return nil
+    end
+    -- a server plugin's arena
+    runner = beamjoy_pluginArenaRunner
+    session = runner and (runner.session or runner.spectatingSession)
+    if session and beamjoy_pluginArena then
+        local arena = beamjoy_pluginArena.getArena(session.key, session.arenaId)
+        local list = arena and own(arena.props)
+        if list then return list, string.format("pluginArena:%s:%s", session.id, tostring(list)) end
     end
     return nil
 end
 
+local PASSIVE_SET = "passive:"
+
+--- the always-on arenas' props, a set each : they stand while the player is in no activity, and
+--- make way for one (its course may go through them), and for the editor
+local function syncPassive()
+    local shown = {}
+    if beamjoy_pluginArena and not propEditor.editing() and not navigation.inActivity() then
+        for _, p in ipairs(beamjoy_pluginArena.passives()) do
+            local list = p.arena.props
+            if type(list) == "table" and #list > 0 then
+                local key = string.format("%s%s:%s", PASSIVE_SET, p.type.key, p.arena.id)
+                shown[key] = true
+                M.show(key, list, { signature = tostring(list) })
+            end
+        end
+    end
+    for key in pairs(M.sets) do
+        if key:sub(1, #PASSIVE_SET) == PASSIVE_SET and not shown[key] then M.hide(key) end
+    end
+end
+
 local function sync()
+    syncPassive()
     local editing = propEditor.editing()
     if editing then
         local signature = "editor:" .. tostring(propEditor.propsRevision)
@@ -3391,6 +3422,7 @@ M.onBJScenarioChanged = sync
 M.onBJHunterArenaChanged = sync
 M.onBJInfectedArenaChanged = sync
 M.onBJDerbyArenasChanged = sync
+M.onBJPluginArenasChanged = sync
 M.onServerLeave = cleanup
 M.onClientEndMission = cleanup
 M.onExtensionUnloaded = cleanup

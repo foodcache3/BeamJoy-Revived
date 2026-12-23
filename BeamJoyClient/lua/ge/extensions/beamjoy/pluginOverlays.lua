@@ -104,10 +104,14 @@ end
 local function drawMarkers()
     local layer = shape.layer("pluginMarkers")
     layer.reset()
+    -- an always-on arena's only while driving around (beamjoy/pluginArenaMeasure.lua)
+    local free = beamjoy_pluginArenaMeasure and beamjoy_pluginArenaMeasure.free
     for _, list in pairs(M.markers) do
         for _, m in pairs(list) do
-            if m.ring then layer.addRing(m.pos, m.ring.radius, hexColor(m.ring.color)) end
-            if m.beam then layer.addBeam(m.pos) end
+            if not m.passive or free then
+                if m.ring then layer.addRing(m.pos, m.ring.radius, hexColor(m.ring.color)) end
+                if m.beam then layer.addBeam(m.pos) end
+            end
         end
     end
 end
@@ -126,7 +130,8 @@ local function onMarker(data)
         end
         local ring = type(data.ring) == "table" and tonumber(data.ring.radius) and
             { radius = math.max(1, tonumber(data.ring.radius)), color = data.ring.color } or nil
-        list[data.id] = { pos = vec3(x, y, z), ring = ring, beam = data.beam == true }
+        list[data.id] = { pos = vec3(x, y, z), ring = ring, beam = data.beam == true,
+            passive = data.passive == true or nil }
         M.markers[data.plugin] = list
     elseif data.action == "clear" then
         if type(data.id) == "string" then
@@ -157,6 +162,10 @@ end
 --- the full set, with the caches (joining, a reload) : replaces whatever was here
 ---@param caches table
 local function onCache(caches)
+    -- the always-on arenas' markers, set before this player came
+    if type(caches.pluginMarkers) == "table" then
+        for _, m in pairs(caches.pluginMarkers) do onMarker(m) end
+    end
     if caches.pluginOverlays == nil then return end
     M.overlays = {}
     local now = GetCurrentTimeMillis()
@@ -188,6 +197,7 @@ local function onServerLeave()
 end
 
 M.onInit = onInit
+M.onBJPassiveArenasFree = function() pcall(drawMarkers) end
 M.onServerLeave = onServerLeave
 M.onUpdate = updateFollow
 

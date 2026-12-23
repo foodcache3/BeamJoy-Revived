@@ -5,14 +5,25 @@
 ---   been apart by that plus CONTACT_MARGIN)
 --- - ArenaBelow : a car stayed under the round's floor (arena.setFloor) for the floor's forS
 ---   seconds in a row (again only once it has been back above). The floor can rise over time
---- Only players still playing are watched. Checked every TICK_MS.
+--- - ArenaMeasured : what a car did going through a spot of a place with `measure` (speed, height,
+---   jump). Measured by the player's own game (beamjoy/pluginArenaMeasure.lua), which sees every
+---   frame of it ; only taken when the car really was there (MEASURE_MARGIN)
+--- Only players still playing are watched. Checked every TICK_MS. Always-on arenas
+--- (services/pluginArenaPassive.lua) are watched for their spots only.
 
 local M = {
-    dependencies = { "services_pluginArenaGrid", "services_vehicles", "services_clockSync" },
+    dependencies = { "services_pluginArenaGrid", "services_pluginArenaPassive", "services_vehicles",
+        "services_clockSync", "communications_rx" },
 
     TICK_MS = 250,
     SPOT_MARGIN = 1,
     CONTACT_MARGIN = 2,
+    --- how near a measured spot the car must have been seen (a fast one covers that between two checks)
+    MEASURE_MARGIN = 40,
+    --- and how long ago at most (a measure is sent once the car has left the spot, and landed)
+    MEASURE_WITHIN_S = 30,
+    --- a spot's measures by one player no nearer than this
+    MEASURE_EVERY_S = .5,
 
     ---@type table<string, table> sessionId -> what was seen last
     state = {},
@@ -40,7 +51,7 @@ end
 local function stateOf(session)
     local st = M.state[session.id]
     if not st then
-        st = { inside = {}, contacts = {}, below = {} }
+        st = { inside = {}, contacts = {}, below = {}, near = {}, measured = {} }
         M.state[session.id] = st
     end
     return st
@@ -87,6 +98,7 @@ end
 local function checkSpots(session, st, positions)
     for pid, cars in pairs(positions) do
         st.inside[pid] = st.inside[pid] or {}
+        st.near[pid] = st.near[pid] or {}
         for _, place in ipairs(session.places) do
             if place.kind == "spots" then
                 for i, spot in ipairs(session.arena.places[place.id] or {}) do
@@ -95,6 +107,7 @@ local function checkSpots(session, st, positions)
                     local best = math.huge
                     for _, c in ipairs(cars) do best = math.min(best, dist(c[1], c[2], c[3], sx, sy, sz)) end
                     local ref = place.id .. "#" .. i
+                    if place.measure and best <= radius + M.MEASURE_MARGIN then st.near[pid][ref] = M.now end
                     if best <= radius then
                         if not st.inside[pid][ref] then
                             st.inside[pid][ref] = true
@@ -159,13 +172,98 @@ local function checkFloor(session, st, positions)
     end
 end
 
+--- what plugins get of a measure : only sane numbers of it (it's the player's game's word)
+---@param data table
+---@return table
+local function measureOut(data)
+    local function n(v, max)
+        if type(v) ~= "number" or v ~= v or v < 0 or v > max then return nil end
+        return math.floor(v * 100 + .5) / 100
+    end
+    local out = {
+        seconds = n(data.seconds, 86400), distance = n(data.distance, 1e6), maxHeight = n(data.maxHeight, 1e5),
+        enterSpeed = n(data.enterSpeed, 1e4), exitSpeed = n(data.exitSpeed, 1e4),
+        maxSpeed = n(data.maxSpeed, 1e4), averageSpeed = n(data.averageSpeed, 1e4),
+        model = type(data.model) == "string" and #data.model <= 64 and data.model or nil,
+    }
+    if out.maxSpeed then out.kmh = math.floor(out.maxSpeed * 3.6 * 100 + .5) / 100 end
+    if type(data.air) == "table" then
+        out.air = { seconds = n(data.air.seconds, 1e4), distance = n(data.air.distance, 1e5),
+            maxHeight = n(data.air.maxHeight, 1e5) }
+    end
+    return out
+end
+
+--- a player's game measured its car through a spot
+---@param ctxt table
+---@param sessionId any
+---@param placeId any
+---@param index any
+---@param data any
+local function onMeasured(ctxt, sessionId, placeId, index, data)
+    local pid = ctxt.senderID
+    if not pid or type(sessionId) ~= "string" or type(data) ~= "table" then return end
+    local session = services_pluginArenaGrid.sessions[sessionId]
+    if session then
+        local p = session.participants[pid]
+        if session.state ~= "GAME" or not p or p.status ~= "playing" then return end
+    else
+        session = services_pluginArenaPassive.sessions[sessionId]
+        if not session or not services_pluginArenaPassive.free[pid] then return end
+    end
+    local place = table.find(session.places, function(p) return p.id == placeId end)
+    index = tonumber(index)
+    if not place or not place.measure or not index or not (session.arena.places[place.id] or {})[index] then return end
+    local st = stateOf(session)
+    local ref = place.id .. "#" .. math.floor(index)
+    -- no word against it when this server can't read positions at all, as every other check
+    if M.positionsOf(pid) ~= nil then
+        local seen = (st.near[pid] or {})[ref]
+        if not seen or M.now - seen > M.MEASURE_WITHIN_S then return end
+    end
+    st.measured[pid] = st.measured[pid] or {}
+    local last = st.measured[pid][ref]
+    if last and M.now - last < M.MEASURE_EVERY_S then return end
+    st.measured[pid][ref] = M.now
+    local out = measureOut(data)
+    out.playerId, out.place, out.index = pid, place.id, math.floor(index)
+    services_pluginArenaGrid.emit("ArenaMeasured", session, out)
+end
+
+--- a player's cars as {x, y, z} each, nil when there are none to see
+---@param playerID integer
+---@return number[][]?
+local function carsOf(playerID)
+    local cars = {}
+    for _, r in ipairs(M.positionsOf(playerID) or {}) do
+        local x, y, z = xyz(r.pos)
+        if x then cars[#cars + 1] = { x, y, z } end
+    end
+    return #cars > 0 and cars or nil
+end
+
+--- the always-on arenas' spots, for every player driving around
+local function tickPassive()
+    if services_pluginArenaPassive.sessions:length() == 0 then return end
+    local positions = {}
+    for pid in pairs(services_pluginArenaPassive.free) do positions[pid] = carsOf(pid) end
+    services_pluginArenaPassive.sessions:forEach(function(session)
+        local st = stateOf(session)
+        for pid in pairs(st.inside) do
+            if not positions[pid] then st.inside[pid] = nil end
+        end
+        local ok, err = pcall(checkSpots, session, st, positions)
+        if not ok then LogError("[BJ arenas] watching an always-on arena failed : " .. tostring(err)) end
+    end)
+end
+
 --- one check of every running round
 ---@param nowS number seconds
 local function tick(nowS)
     M.now = nowS
     for sid in pairs(M.state) do
         local s = services_pluginArenaGrid.sessions[sid]
-        if not s or s.state ~= "GAME" then M.state[sid] = nil end
+        if (not s or s.state ~= "GAME") and not services_pluginArenaPassive.sessions[sid] then M.state[sid] = nil end
     end
     services_pluginArenaGrid.sessions:forEach(function(session)
         if session.state ~= "GAME" then return end
@@ -176,13 +274,7 @@ local function tick(nowS)
                 st.inside[p.playerID], st.below[p.playerID] = nil, nil
                 return
             end
-            local raw = M.positionsOf(p.playerID)
-            local cars = {}
-            for _, r in ipairs(raw or {}) do
-                local x, y, z = xyz(r.pos)
-                if x then cars[#cars + 1] = { x, y, z } end
-            end
-            if #cars > 0 then positions[p.playerID] = cars end
+            positions[p.playerID] = carsOf(p.playerID)
         end)
         for key in pairs(st.contacts) do
             local a, b = key:match("^(%-?%d+):(%-?%d+)$")
@@ -195,6 +287,7 @@ local function tick(nowS)
         end)
         if not ok then LogError("[BJ arenas] watching a round failed : " .. tostring(err)) end
     end)
+    tickPassive()
 end
 
 local function onUpdate()
@@ -204,6 +297,11 @@ local function onUpdate()
     tick(ms / 1000)
 end
 
+local function onInit()
+    communications_rx.addHandler("pluginArenaMeasured", onMeasured)
+end
+
+M.onInit = onInit
 M.onUpdate = onUpdate
 M.tick = tick
 M.setFloor = setFloor

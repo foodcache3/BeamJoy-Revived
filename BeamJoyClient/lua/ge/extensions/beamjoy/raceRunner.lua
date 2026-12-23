@@ -1744,6 +1744,7 @@ local function pushRaceInfo()
         state = session.state,
         raceId = race.id,
         raceName = race.name,
+        loopable = race.loopable == true,
         totalLaps = session.settings.laps,
         timed = session.phaseEndsAtMs ~= nil or (currentPhase(session) or {}).timeLimitMin ~= nil,
         ranking = session.settings.ranking or "position",
@@ -3539,7 +3540,10 @@ local function updatePersonalStart(own)
     local now = beamjoy_clockSync.serverNowMs()
     if not now then return true end
     local myVeh = beamjoy_vehicles.getCurrentOwn()
+    local rapid = session.settings.respawnStrategy == "rapid"
     local countdownMs = session.settings.startCountdownMs or 5000
+    -- a "rapid" restart always counts 3-2-1, however short the race's own countdown
+    if rapid then countdownMs = math.max(countdownMs, 3000) end
     if now < M.personalAt - countdownMs then
         if M.personalHold and myVeh and myVeh.veh.froze ~= "1" then beamjoy_vehicles.setFreeze(myVeh.vid, true) end
         return true
@@ -3561,7 +3565,8 @@ local function updatePersonalStart(own)
                 beamjoy_vehicles.setVehiclePositionRotation(myVeh.veh, vec3(sp.pos.x, sp.pos.y, sp.pos.z),
                     vec3(sp.dir.x, sp.dir.y, sp.dir.z), vec3(0, 0, 1), { cling = false })
             end
-            if session.settings.ghostOnCountdown ~= false then
+            -- (a "rapid" restart : the others may be racing across the grid)
+            if rapid or session.settings.ghostOnCountdown ~= false then
                 beamjoy_vehicles.setGhostReason(myVeh.vid, "race", true)
             end
             if session.settings.disableCollisions then
@@ -4169,6 +4174,18 @@ local function onBJRequestCurrentVehicleReset(req, resetType, mpVeh)
     if not participant or participant.finished or participant.dnf or participant.sittingOut then return end
 
     local strategy = M.session.settings.respawnStrategy
+    -- "rapid" : the attempt starts over. The server sets the new start (raceGrid.lua's raceRestart)
+    -- and updatePersonalStart puts the car on it ; nothing more while one is counting down
+    if strategy == "rapid" then
+        req.state = false
+        local now = GetCurrentTimeMillis()
+        if (not M.personalAt or M.personalStage == "go") and
+            (not M.lastRestartSentMs or now - M.lastRestartSentMs > 1000) then
+            M.lastRestartSentMs = now
+            beamjoy_communications.send("raceRestart", M.session.id)
+        end
+        return
+    end
     -- "flipupright" / "lastroad" / "inplace" : whatever was pressed (a rewind, a physics reset, a
     -- reload, the other recovery button...), the native one never runs, the forced recovery does
     -- instead

@@ -81,7 +81,7 @@ angular.module("beamjoy").component("bjDeliveryHud", {
         // the same reason: a modal the pad can't drive is worse than no modal).
         // (closeActions above calls cancelAbandon, declared just below : both only ever run from
         // a click or a pad event, long after this controller finished constructing)
-        const ABANDON_HOLD_MS = 5000;
+        const ABANDON_HOLD_MS = 2500;
         this.abandonProgress = 0;
         let holdStart = null;
         let holdTick = null;

@@ -86,6 +86,13 @@
                     {{'beamjoy.window.config.tabs.pluginArena.enabled' | translate}}
                     <bj-toggle ng-model="$ctrl.enabled"></bj-toggle>
                 </span>
+                <span ng-if="$ctrl.meta.type.passive === true" title="{{'beamjoy.window.config.tabs.pluginArena.passive.tooltip' | translate}}" class="d-flex align-center gap-1">
+                    {{'beamjoy.window.config.tabs.pluginArena.passive' | translate}}
+                    <bj-toggle ng-model="$ctrl.passive"></bj-toggle>
+                </span>
+            </div>
+            <div class="opacity-70 small mb-2" ng-if="$ctrl.meta.type.passive === 'only'">
+                {{'beamjoy.window.config.tabs.pluginArena.passiveOnly' | translate}}
             </div>
             <div class="section-bar d-flex flex-wrap">
                 <div class="section-tab cursor-pointer" ng-repeat="section in $ctrl.SECTIONS() track by section"
@@ -93,16 +100,27 @@
                     {{$ctrl.sectionLabel(section)}}
                 </div>
             </div>
-            <bj-point-list-editor-toolbar ng-if="$ctrl.activeSection !== 'settings'" events="$ctrl.pointListEvents"></bj-point-list-editor-toolbar>
+            <bj-point-list-editor-toolbar ng-if="$ctrl.activeSection !== 'settings' && $ctrl.activeSection !== '$props'" events="$ctrl.pointListEvents"></bj-point-list-editor-toolbar>
+            <!-- the Props section's toolbar : the gizmo and snapping, then the props' own buttons -->
+            <div class="bj-tool-row" ng-if="$ctrl.activeSection === '$props'">
+                <bj-point-list-editor-toolbar events="$ctrl.pointListEvents"></bj-point-list-editor-toolbar>
+                <bj-prop-editor-toolbar></bj-prop-editor-toolbar>
+            </div>
         </div>
     </div>
 
-    <div class="section-panel" ng-if="$ctrl.meta.type && !$ctrl.meta.blank && $ctrl.activeSection !== 'settings'">
+    <div class="section-panel" ng-if="$ctrl.meta.type && !$ctrl.meta.blank && $ctrl.activeSection !== 'settings' && $ctrl.activeSection !== '$props'">
         <bj-point-list-editor ng-repeat="l in $ctrl.pointLists track by l.key" ng-if="l.key === $ctrl.activeSection" lists="$ctrl.listsByKey[l.key]" events="$ctrl.pointListEvents"></bj-point-list-editor>
     </div>
 
+    <div class="section-panel" ng-if="$ctrl.meta.type && !$ctrl.meta.blank && $ctrl.activeSection === '$props'">
+        <!-- the arena's props and the props drawer, shared with the race editor (cmps/propEditor) -->
+        <bj-prop-editor></bj-prop-editor>
+    </div>
+
     <div class="section-panel" ng-if="$ctrl.meta.type && !$ctrl.meta.blank && $ctrl.activeSection === 'settings'">
-        <table class="w-100">
+        <!-- the round's settings : an always-on arena has no rounds -->
+        <table class="w-100" ng-if="!$ctrl.alwaysOn()">
             <tr>
                 <td class="text-right" title="{{'beamjoy.window.main.tabs.arenas.roundDuration.tooltip' | translate}}">{{'beamjoy.window.main.tabs.arenas.roundDuration' | translate}}</td>
                 <td><bj-slider ng-model="$ctrl.settings.roundDuration" min="0" max="30" hard-max="120" step="1"></bj-slider></td>

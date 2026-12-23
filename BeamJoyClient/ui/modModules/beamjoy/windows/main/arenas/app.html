@@ -162,7 +162,8 @@
             </button>
         </div>
         <p class="desc bjr-muted small" ng-if="t.description">{{t.description}}</p>
-        <div ng-if="!t.playable.length" class="opacity-70 small">{{'beamjoy.window.main.tabs.arenas.noArena' | translate}}</div>
+        <div ng-if="t.alwaysOn" class="small">{{'beamjoy.window.main.tabs.arenas.alwaysOn' | translate}} {{t.alwaysOn}}</div>
+        <div ng-if="!t.playable.length && !t.alwaysOn" class="opacity-70 small">{{'beamjoy.window.main.tabs.arenas.noArena' | translate}}</div>
 
         <button class="btn success" ng-if="t.playable.length && !($ctrl.startOptions && $ctrl.startOptions.key === t.key)"
             ng-click="$ctrl.openStart($event, t)">

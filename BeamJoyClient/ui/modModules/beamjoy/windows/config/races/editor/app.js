@@ -171,7 +171,7 @@ angular.module("beamjoy").component("bjConfigRacesEditor", {
         // matches services/races.lua's own sanitizeRace truncation; see its comment for why a
         // limit exists at all
         this.NAME_MAX_LENGTH = 40;
-        this.RESPAWN_STRATEGIES = ["all", "norespawn", "lastcheckpoint", "inplace", "flipupright", "lastroad"];
+        this.RESPAWN_STRATEGIES = ["all", "norespawn", "lastcheckpoint", "inplace", "flipupright", "lastroad", "rapid"];
         this.RESET_PENALTY_MODES = ["hold", "time"];
         // mirrors services/races.lua's PLACEMENT_MODES (grid slot assignment at countdown time)
         this.PLACEMENT_MODES = ["deterministic", "random", "manual"];
@@ -329,7 +329,12 @@ angular.module("beamjoy").component("bjConfigRacesEditor", {
         // from here. Every other field (name/mode/loopable/defaults/gate width-height-lap)
         // is free-edited locally via ng-model, then a deep watch below diffs against the last
         // known state and sends only what actually changed.
+        const META_FIELDS = ["name", "mode", "loopable", "freeroam", "sectorCount", "manualSectors",
+            "branchingEnabled", "oneWayGates", "vehicleRestrictionMode", "vehicleRestrictionPoolPresetId"];
+        const GATE_FIELDS = ["width", "height", "sector", "parents", "isFinish"];
         let previous = null;
+        // counts the sends : Lua hands the last one it got back with each echo
+        let sentSeq = 0;
 
         $rootScope.$on("BJEditorRaceUpdate", (_, race) => {
             // Lua can't distinguish an EMPTY table from an empty object, so a brand-new race's
@@ -343,88 +348,62 @@ angular.module("beamjoy").component("bjConfigRacesEditor", {
                 if (!Array.isArray(race.startPositions)) race.startPositions = [];
                 if (!Array.isArray(race.props)) race.props = [];
             }
-            // Merge the echo into the existing race object instead of replacing `this.race`
-            // wholesale (the original approach here, and separately the root cause of a real
-            // "typing a name sometimes drops the last character" bug) : a keystroke (or a slider
-            // drag) can land in the round-trip window between performDiff sending a diff and this
-            // echo arriving for it. An echo can only ever reflect whatever was already sent, never
-            // anything typed/dragged since, so blindly overwriting `this.race` here silently
-            // clobbered that in-progress edit the instant the echo happened to land mid-keystroke.
-            // A field only takes the echoed value if the LOCAL value still matches the last diff
-            // baseline (`previous`, i.e. no newer unsent edit sitting on top of it) ; anything
-            // that's moved since keeps its local value and rides the next diff cycle instead,
-            // the same "diff against an accurate baseline" mechanism the "every other update" fix
-            // below already established for *sending* diffs, extended here to what's *displayed*.
+            // An echo only reflects what Lua had when it was sent : typing goes on meanwhile. Each
+            // edited field is merged on its own (beamjoyStore.utils.mergeEcho), and an echo older
+            // than the last edits sent (`editSeq`) leaves them all alone. Real bug, twice : typed
+            // characters deleted again. The first fix kept a newer edit on screen but counted it as
+            // already sent, so Lua never got it and the next echo took it away
+            const seq = (race && Number(race.editSeq)) || 0;
+            if (race) delete race.editSeq;
             if (this.race && race && this.race.id === race.id && previous) {
-                ["name", "mode", "loopable", "freeroam", "sectorCount", "manualSectors", "branchingEnabled", "oneWayGates", "vehicleRestrictionMode", "vehicleRestrictionPoolPresetId"].forEach((k) => {
-                    if (angular.equals(this.race[k], previous[k])) this.race[k] = race[k];
+                const stale = seq < sentSeq;
+                const merge = beamjoyStore.utils.mergeEcho;
+                const base = angular.copy(race);
+                META_FIELDS.concat("defaults").forEach((k) => {
+                    base[k] = previous[k];
+                    merge(this.race, base, race, k, stale);
                 });
-                if (angular.equals(this.race.defaults, previous.defaults)) {
-                    this.race.defaults = race.defaults;
-                }
-                if (
-                    this.race.gates.length === race.gates.length &&
-                    previous.gates.length === race.gates.length
-                ) {
-                    race.gates.forEach((echoedGate, i) => {
-                        const localGate = this.race.gates[i];
-                        const prevGate = previous.gates[i];
-                        ["width", "height", "sector", "parents", "isFinish"].forEach((k) => {
-                            if (angular.equals(localGate[k], prevGate[k])) localGate[k] = echoedGate[k];
+                if (this.race.gates.length === race.gates.length && previous.gates.length === race.gates.length) {
+                    race.gates.forEach((echoed, i) => {
+                        const local = this.race.gates[i];
+                        GATE_FIELDS.forEach((k) => {
+                            base.gates[i][k] = previous.gates[i][k];
+                            merge(local, base.gates[i], echoed, k, stale);
                         });
-                        // pos/dir/step are never locally edited via this diff path: pos/dir
-                        // because the gizmo is the sole source of truth for them (same as
-                        // startPositions below), step because it's derived server/Lua-side from
-                        // `parents` now (see races.lua's deriveStepsFromParents; a real bug fix,
-                        // an independently-editable step an author had to keep manually in sync
-                        // with parents was too easy to forget once a branch alternate was created
-                        // later than its siblings). All three are always taken from the echo
-                        // unconditionally, otherwise a live gizmo drag (or a fresh derivation)
-                        // would stop updating the moment this merge path replaced the old
-                        // wholesale-replace behavior
-                        localGate.pos = echoedGate.pos;
-                        localGate.dir = echoedGate.dir;
-                        localGate.step = echoedGate.step;
+                        // pos/dir only move through the gizmo and step is derived from `parents`
+                        // Lua-side (races.lua's deriveStepsFromParents) : always Lua's
+                        local.pos = echoed.pos;
+                        local.dir = echoed.dir;
+                        local.step = echoed.step;
                     });
                 } else {
-                    // gate count changed (added/removed via the in-world gizmo): no local
-                    // index-by-index merge is meaningful, Lua is authoritative for structure anyway
+                    // a gate added or removed : nothing to match up, Lua's list as it is
                     this.race.gates = race.gates;
                 }
-                // everything else (id, author, gate/start positions+directions, startPositions) is
-                // never locally edited via this diff path at all: Lua/the gizmo is the sole
-                // source of truth for it, so it's always safe (and necessary, to pick up e.g. a
-                // gate moved via the gizmo) to take wholesale from the echo
-                this.race.author = race.author;
-                this.race.startPositions = race.startPositions;
-                // the pit lane : its lines are placed in the world (Lua's), its steps, limit and line
-                // widths edited here, merged as the gates' fields are
+                // the pit lane : its lines are placed in the world (Lua's), its steps, limit and
+                // line widths edited here
                 const localPit = this.race.pit;
-                const prevPit = previous.pit;
-                this.race.pit = race.pit;
-                if (race.pit && localPit && prevPit) {
+                if (race.pit && localPit && previous.pit) {
                     PIT_FIELDS.forEach((k) => {
                         const now = pitField(localPit, k);
-                        if (!angular.equals(now, pitField(prevPit, k))) setPitField(this.race.pit, k, now);
+                        const before = pitField(previous.pit, k);
+                        if (!stale && angular.equals(now, before)) return;
+                        setPitField(race.pit, k, now);
+                        setPitField(base.pit, k, before);
                     });
                 }
-                // edited by the props editor (cmps/propEditor), which has its own copy : this one
-                // only follows
-                this.race.props = race.props;
-                // never locally edited either, only ever set via the "single" mode capture action
-                // (BJEditorRaceCaptureVehicleRestriction), a Lua-side mutation with no local
-                // optimistic value to protect, same reasoning as above. "pool" mode's own
-                // vehicleRestrictionPoolPresetId IS locally edited (a plain dropdown value), so it's
-                // merged above with the other diffed meta fields instead of taken wholesale here.
-                this.race.vehicleRestrictionModel = race.vehicleRestrictionModel;
-                this.race.vehicleRestrictionParts = race.vehicleRestrictionParts;
-                this.race.vehicleRestrictionVars = race.vehicleRestrictionVars;
-                this.race.vehicleRestrictionPaints = race.vehicleRestrictionPaints;
-                this.race.vehicleRestrictionLabel = race.vehicleRestrictionLabel;
+                this.race.pit = race.pit;
+                // never edited here : Lua's. Props have their own editor (cmps/propEditor), and the
+                // "single" vehicle restriction is captured Lua-side
+                ["author", "startPositions", "props", "vehicleRestrictionModel", "vehicleRestrictionParts",
+                    "vehicleRestrictionVars", "vehicleRestrictionPaints", "vehicleRestrictionLabel"].forEach((k) => {
+                    this.race[k] = race[k];
+                });
+                previous = base;
             } else {
                 this.race = race;
+                previous = race ? angular.copy(race) : null;
             }
-            previous = race ? angular.copy(this.race) : null;
             rebuildParentOptions();
         });
         $rootScope.$on("BJEditorRaceActiveGate", (_, idx) => {
@@ -445,6 +424,9 @@ angular.module("beamjoy").component("bjConfigRacesEditor", {
         });
         $rootScope.$on("BJEditorRaceActiveStart", (_, idx) => {
             this.activeStart = idx ? idx - 1 : null;
+        });
+        $rootScope.$on("BJEditorRaceGrid", (_, grid) => {
+            this.grid = grid || { open: false, points: 0, length: 0 };
         });
         $rootScope.$on("BJEditorDirty", (_, state) => {
             this.dirty = state === true;
@@ -468,10 +450,12 @@ angular.module("beamjoy").component("bjConfigRacesEditor", {
         const performDiff = () => {
             diffTimeout = null;
             const race = this.race;
-            if (!race || !previous) return;
+            if (!race || !previous || angular.equals(race, previous)) return;
+            sentSeq += 1;
+            beamjoyStore.send("BJEditorRaceEditSeq", [sentSeq]);
 
             const metaPartial = {};
-            ["name", "mode", "loopable", "freeroam", "sectorCount", "manualSectors", "branchingEnabled", "oneWayGates", "vehicleRestrictionMode", "vehicleRestrictionPoolPresetId"].forEach((k) => {
+            META_FIELDS.forEach((k) => {
                 if (!angular.equals(race[k], previous[k])) {
                     // same reasoning as gate width/height below : bj-slider's typable number-box
                     // can hand back a string in this CEF build, which silently breaks arithmetic
@@ -513,7 +497,7 @@ angular.module("beamjoy").component("bjConfigRacesEditor", {
                 const partial = {};
                 // "step" deliberately excluded: it's derived Lua-side from "parents" now, never
                 // locally edited (see the echo-merge comment above for why)
-                ["width", "height", "sector", "parents", "isFinish"].forEach((k) => {
+                GATE_FIELDS.forEach((k) => {
                     if (!angular.equals(gate[k], prevGate[k])) {
                         let v = gate[k] === undefined ? null : gate[k];
                         // the typable number-box on bj-slider can hand back a string in this
@@ -565,7 +549,30 @@ angular.module("beamjoy").component("bjConfigRacesEditor", {
 
         this.changeSection = (event, section) => {
             event.stopPropagation();
+            if (section !== "starts" && this.grid.open) beamjoyStore.send("BJEditorRaceGridOpen", [false]);
             this.activeSection = section;
+        };
+
+        // the start grid tool (ui/startGrid.lua) : a whole grid along points clicked on the track.
+        // `gridOptions` is this side's, kept while the editor's open ; `grid` is what Lua says of it
+        this.grid = { open: false, points: 0, length: 0 };
+        this.gridOptions = { count: 10, columns: 2, rowSpacing: 10, columnSpacing: 4, stagger: 5, flip: false };
+        const cleanGridOptions = () => Object.assign({}, this.gridOptions);
+        this.toggleGrid = (event) => {
+            event.stopPropagation();
+            beamjoyStore.send("BJEditorRaceGridOpen", [!this.grid.open, cleanGridOptions()]);
+        };
+        this.gridChanged = () => beamjoyStore.send("BJEditorRaceGridOptions", [cleanGridOptions()]);
+        $scope.$watch(() => JSON.stringify(this.gridOptions), (now, before) => {
+            if (now !== before && this.grid.open) this.gridChanged();
+        });
+        this.clearGrid = (event) => {
+            event.stopPropagation();
+            beamjoyStore.send("BJEditorRaceGridClear");
+        };
+        this.applyGrid = (event, append) => {
+            event.stopPropagation();
+            beamjoyStore.send("BJEditorRaceGridApply", [append]);
         };
 
         this.changeTool = (event, tool) => {

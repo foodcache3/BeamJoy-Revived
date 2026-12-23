@@ -42,6 +42,7 @@ angular.module("beamjoy").component("bjMainArenas", {
                     teams: asList(t.teams),
                     arenas,
                     playable,
+                    alwaysOn: arenas.filter((a) => a.passive).map((a) => a.name).join(", "),
                     arenaOptions: playable.map((a) => ({ value: a.id, label: `${a.name} (${a.places})` })),
                     sections: sectionOf(t),
                 });

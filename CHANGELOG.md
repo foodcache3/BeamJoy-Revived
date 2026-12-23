@@ -8,7 +8,7 @@ the live server per the usual workflow: see each entry.
 
 ## [Unreleased]
 
-Server build 2520, client build 2806. Both sides change: deploy the server and `BJ.zip`, then
+Server build 2521, client build 2807. Both sides change: deploy the server and `BJ.zip`, then
 restart.
 
 ### Added
@@ -51,9 +51,29 @@ restart.
   not (`values` on `ConfigAction`, the third argument of `BJ.onConfigAction`)
 - BJClasses example: classes are added from a name box and removed with a button beside each, in
   its config tab. The list is kept in `classes.json` in the plugin's folder
+- Race editor: a grid tool in the start positions. Click the front of the grid on the track, then
+  points back along it, and set how many positions, how many side by side, the spacing and the
+  stagger. The grid follows the curve and shows before it's placed. It replaces the positions there
+  or adds to them, and each one can still be moved by hand
+- A new respawn option for races, Rapid: any reset puts the racer back on their start position with
+  a 3-2-1, and their laps, checkpoints and clock start over while the others carry on. In
+  qualifying and in point-to-point runs, the laps and runs already done are kept. The best lap
+  always counts
+- Races say whether they're a circuit or point to point: in the race list, the lobby, the open
+  games, the race info window and the race editor's list
+- Plugin API: `arena.spawnVehicle` gives a player extra vehicles during an arena round, with
+  `arena.removeVehicle` and `arena.enterVehicle`
+- Plugin API: an arena's spots can measure the cars going through them (`measure`): speed, time,
+  distance, height and jumps, sent as `ArenaMeasured`
+- Plugin API: always-on arenas (`passive`), with no lobby and no round: anyone driving around takes
+  part, unless they're in a race or another activity
+- Props can be placed in plugin arenas
+- New example plugin BJStuntSpots: speed traps and jumps staff place on the map, always on.
+  Install with `bj plugin install bj-stunt-spots`
 
 ### Changed
 
+- Holding to forfeit takes half as long
 - With more than two plugin pages, the main window's rail shows one Plugins button that opens a
   list of them, instead of a button each
 - The T key (transform tool) only works while an editor's transform tool is up, so vehicles that
@@ -61,6 +81,8 @@ restart.
 
 ### Fixed
 
+- Characters typed in the editors could disappear again as they were typed
+- The race info window called a one-lap circuit point to point
 - The game's own drift spots and drag strips no longer start during a delivery, a bus line, a race
   or any other activity, or while spectating one; one going on ends when you join. Passive races,
   drift spots and drag strips no longer start in the middle of one another either

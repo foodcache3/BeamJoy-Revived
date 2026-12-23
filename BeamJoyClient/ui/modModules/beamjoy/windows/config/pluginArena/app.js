@@ -4,7 +4,7 @@
 // list the plugin declared.
 angular.module("beamjoy").component("bjConfigPluginArena", {
     templateUrl: "/ui/modModules/beamjoy/windows/config/pluginArena/app.html",
-    controller: function ($rootScope, $scope, $timeout, $filter, beamjoyStore, beamjoyNavGuard, beamjoyConfirm, beamjoyPluginUi) {
+    controller: function ($rootScope, $scope, $timeout, $filter, beamjoyStore, beamjoyNavGuard, beamjoyConfirm, beamjoyPluginUi, beamjoyPropEditor) {
         const translate = $filter("translate");
         const asList = beamjoyPluginUi.asList;
         const on = (event, fn) => $scope.$on("$destroy", $rootScope.$on(event, fn));
@@ -16,6 +16,10 @@ angular.module("beamjoy").component("bjConfigPluginArena", {
         this.pickedId = null;
         this.name = "";
         this.enabled = false;
+        this.passive = false;
+        this.alwaysOn = () => !!this.meta.type && (this.meta.type.passive === "only" || (this.meta.type.passive === true && this.passive));
+        // the arena's props : the props editor's list and toolbar (cmps/propEditor), for the tab's count
+        this.props = beamjoyPropEditor;
         this.settings = {};
         this.holder = { plugins: {} };
         this.sections = [];
@@ -48,10 +52,15 @@ angular.module("beamjoy").component("bjConfigPluginArena", {
         this.changeSection = (event, section) => {
             event.stopPropagation();
             this.activeSection = section;
+            // the Props section's snapping button : the list editor's state, told again
+            if (section === "$props") beamjoyStore.send(this.pointListEvents.requestState);
         };
-        this.SECTIONS = () => ["settings", ...this.pointLists.map((l) => l.key)];
+        this.SECTIONS = () => ["settings", ...this.pointLists.map((l) => l.key), "$props"]; // "$" : never a plugin's own list
         this.sectionLabel = (section) => {
             if (section === "settings") return translate("beamjoy.window.config.tabs.pluginArena.settings");
+            if (section === "$props") {
+                return `${translate("beamjoy.window.config.tabs.infectedArena.sections.props")} (${this.props.props.length})`;
+            }
             const l = this.pointLists.find((x) => x.key === section);
             return l ? `${l.labelKey} (${l.count || 0})` : section;
         };
@@ -129,10 +138,11 @@ angular.module("beamjoy").component("bjConfigPluginArena", {
             }
             this.name = meta.name || "";
             this.enabled = meta.enabled === true;
+            this.passive = meta.passive === true;
             // the arena's own settings over the type's defaults, as shown
             this.settings = Object.assign({}, (t && t.defaults) || {}, meta.settings || {});
             this.holder = { plugins: t ? { [t.plugin]: Object.assign({}, meta.options || {}) } : {} };
-            previous = angular.copy({ name: this.name, enabled: this.enabled, settings: this.settings, holder: this.holder });
+            previous = angular.copy({ name: this.name, enabled: this.enabled, passive: this.passive, settings: this.settings, holder: this.holder });
         });
 
         this.dirty = false;
@@ -140,7 +150,7 @@ angular.module("beamjoy").component("bjConfigPluginArena", {
 
         let sendTimeout = null;
         $scope.$watch(
-            () => ({ name: this.name, enabled: this.enabled, settings: this.settings, holder: this.holder }),
+            () => ({ name: this.name, enabled: this.enabled, passive: this.passive, settings: this.settings, holder: this.holder }),
             (val) => {
                 if (!previous || angular.equals(val, previous)) return;
                 previous = angular.copy(val);
@@ -150,6 +160,7 @@ angular.module("beamjoy").component("bjConfigPluginArena", {
                     beamjoyStore.send("BJEditorPluginArenaSetMeta", [{
                         name: this.name,
                         enabled: this.enabled,
+                        passive: this.passive,
                         settings: this.settings,
                         options: t ? (this.holder.plugins || {})[t.plugin] || {} : {},
                     }]);

@@ -223,7 +223,7 @@ angular.module("beamjoy").component("bjMainNow", {
             if (cacheKey && key.every((v, i) => v === cacheKey[i])) return cacheRows;
             cacheKey = key;
             const rows = [];
-            const add = (kind, s, title) => {
+            const add = (kind, s, title, detail) => {
                 if (s.id === mineId) return;
                 const lobbyState = s.state === "GRID" || s.state === "LOBBY";
                 const forming = (lobbyState && s.joinable) || s.lateJoinable === true;
@@ -234,14 +234,15 @@ angular.module("beamjoy").component("bjMainNow", {
                     forming,
                     running: !lobbyState,
                     title,
-                    line: fill(`beamjoy.window.main.now.row.${lobbyState && forming ? "lobby" : "running"}`, {
+                    line: (detail ? `${detail} · ` : "") + fill(`beamjoy.window.main.now.row.${lobbyState && forming ? "lobby" : "running"}`, {
                         name: s.starterName || "?",
                         count: s.participantCount || 0,
                         max: s.maxParticipants || 0,
                     }),
                 });
             };
-            beamjoyNow.races.forEach((s) => add("race", s, s.raceName || translate("beamjoy.window.main.now.kind.race")));
+            beamjoyNow.races.forEach((s) => add("race", s, s.raceName || translate("beamjoy.window.main.now.kind.race"),
+                translate(`beamjoy.raceInfo.${s.loopable ? "circuit" : "pointToPoint"}`)));
             beamjoyNow.hunts.forEach((s) => add("hunter", s, translate("beamjoy.window.main.now.kind.hunter")));
             beamjoyNow.infected.forEach((s) => add("infected", s, translate("beamjoy.window.main.now.kind.infected")));
             beamjoyNow.derbies.forEach((s) => add("derby", s, s.raceName || translate("beamjoy.window.main.now.kind.derby")));

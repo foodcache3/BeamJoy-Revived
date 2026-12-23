@@ -744,7 +744,7 @@ function BJ.removeArena(typeId)
 end
 
 --- runs `fn(data)` for one of the arena events (`"Opened"`, `"PlayerJoined"`, `"PlayerLeft"`,
---- `"Countdown"`, `"Started"`, `"Reached"`, `"Contact"`, `"Below"`, `"Reset"`, `"TimeUp"`,
+--- `"Countdown"`, `"Started"`, `"Reached"`, `"Contact"`, `"Below"`, `"Measured"`, `"Passive"`, `"Reset"`, `"TimeUp"`,
 --- `"Ended"`, with or without the "Arena" in front), only for this plugin's own rounds. `data`
 --- carries sessionId, arena {type, id, name} and the event's own fields
 ---@param event string

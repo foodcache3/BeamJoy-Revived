@@ -47,7 +47,7 @@ angular.module("beamjoy").component("bjDerbyHud", {
         };
 
         // Forfeit : held for a few seconds so it can't happen by accident
-        const HOLD_MS = 3000;
+        const HOLD_MS = 1500;
         const STEP_MS = 100;
         this.holdMs = 0;
         this.holding = false;

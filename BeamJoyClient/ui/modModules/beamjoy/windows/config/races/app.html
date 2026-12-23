@@ -97,6 +97,7 @@
             {{race.name}}
             <span class="race-mode">
                 {{('beamjoy.window.config.tabs.races.modes.' + race.mode) | translate}}
+                &middot; {{(race.loopable ? 'beamjoy.raceInfo.circuit' : 'beamjoy.raceInfo.pointToPoint') | translate}}
                 &middot; {{race.gates}} {{'beamjoy.window.config.tabs.races.gates' | translate}}
                 &middot; {{$ctrl.formatDistance(race.distance)}}
                 <span ng-show="race.props > 0">

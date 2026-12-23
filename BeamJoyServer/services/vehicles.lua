@@ -25,8 +25,12 @@ end
 ---@param jbeam string
 ---@return boolean added false : the cap is reached
 local function addVehicle(player, group, vehID, vehData, jbeam)
-    if group.vehicleCap > -1 then
-        local currentCount = player.vehicles:filter(function(v) return not v.isAi end):length()
+    -- an extra vehicle a plugin's arena round asked for (services/pluginArenaVehicles.lua) : over
+    -- the cap, and never counted in it
+    local extra = services_pluginArenaVehicles and
+        services_pluginArenaVehicles.claim(player.playerID, jbeam, vehData.vid) or nil
+    if not extra and group.vehicleCap > -1 then
+        local currentCount = player.vehicles:filter(function(v) return not v.isAi and not v.extra end):length()
         if currentCount >= group.vehicleCap then
             return false -- maximum vehicles reached
         end
@@ -43,6 +47,7 @@ local function addVehicle(player, group, vehID, vehData, jbeam)
         parts = vehData.vcf.parts,
         paints = vehData.vcf.paints,
         isAi = isAi(jbeam),
+        extra = extra,
     }
 
     communications_tx.sendToPlayer(communications_tx.ALL_PLAYERS, "updatePlayer",
@@ -298,8 +303,9 @@ local function positionError(err)
     return err ~= nil and err ~= ""
 end
 
---- the positions of a player's vehicles (traffic left out) : nil when this server can't read
---- positions at all, then the callers skip their check rather than block everyone
+--- the positions of a player's vehicles (traffic left out, and an arena round's extra ones unless
+--- they're in it) : nil when this server can't read positions at all, then the callers skip their
+--- check rather than block everyone
 ---@param playerID integer
 ---@return {pos: number[], vel: number[]?}[]?
 local function playerPositions(playerID)
@@ -308,7 +314,7 @@ local function playerPositions(playerID)
     local player = services_players.players:find(function(p) return p.playerID == playerID end)
     if not player then return res end
     for vehID, v in pairs(player.vehicles) do
-        if not v.isAi then
+        if not v.isAi and (not v.extra or player.currentVehicle == v.vid) then
             local ok, raw, err = pcall(MP.GetPositionRaw, playerID, vehID)
             if ok and not positionError(err) and type(raw) == "table" and coords(raw.pos) then
                 res[#res + 1] = raw
@@ -389,6 +395,7 @@ M.onVehicleDeleted = onVehicleDeleted
 
 M.updateCurrentVehicle = updateCurrentVehicle
 M.playerPositions = playerPositions
+M.removeVehicle = removeVehicle
 M.distanceToPoint = distanceToPoint
 M.distanceBetweenPlayers = distanceBetweenPlayers
 M.deletePlayerVehicles = deletePlayerVehicles

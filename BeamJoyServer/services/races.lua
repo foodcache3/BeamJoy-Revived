@@ -291,6 +291,10 @@ local M = {
         -- to last road, whatever was pressed (raceRunner.lua's onBJRequestCurrentVehicleReset)
         FLIPUPRIGHT = "flipupright",
         LASTROAD = "lastroad",
+        -- every reset starts the racer's own attempt over (direct request) : back on their start
+        -- position, 3-2-1, their laps and clock from zero, the others carrying on
+        -- (services/raceGrid.lua's raceRestart)
+        RAPID = "rapid",
     },
     -- how grid slots map to participants at countdown (see raceGrid.lua's beginCountdown):
     -- "deterministic" = lobby join order (starter first), "random" = shuffled, "manual" = the

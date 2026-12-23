@@ -78,6 +78,8 @@ local lastHandlePush = 0
 -- the race's props (race.props) : edited by the editors' shared props module, this editor its host
 -- while it's open (propHost below)
 local propEditor = require("ge/extensions/beamjoy/ui/propEditor")
+-- a whole start grid laid out at once, along a line or a curve
+local startGrid = require("ge/extensions/beamjoy/ui/startGrid")
 
 --- A race's length in metres, following its route. The route runs from gate to gate through
 --- each gate's `parents` (the gate(s) it's reached from ; 0 = the start), taking the shortest
@@ -218,7 +220,11 @@ local function pushUpdate()
         deriveStepsFromParents(M.race)
     end
     computeDistance()
-    beamjoy_communications_ui.send("BJEditorRaceUpdate", M.race)
+    -- with the last edit the UI sent : it leaves newer ones alone (a late echo deleted typed text)
+    local payload = {}
+    for k, v in pairs(M.race) do payload[k] = v end
+    payload.editSeq = M.editSeq
+    beamjoy_communications_ui.send("BJEditorRaceUpdate", payload)
 end
 
 local function markDirty()
@@ -295,7 +301,9 @@ local function pushPitPlacing()
     beamjoy_communications_ui.send("BJEditorRacePitPlacing", p and { kind = p.kind, index = p.index } or nil)
 end
 
+--- (the start grid tool too : the mouse is one thing's at a time)
 local function stopPitPlacing()
+    startGrid.close()
     if not M.pitPlacing then return end
     M.pitPlacing = nil
     beamjoy_pits.setGhost(nil)
@@ -929,6 +937,52 @@ local function updatePitPlacing()
     return true
 end
 
+--- per frame while the start grid tool's open ; false when it isn't
+---@return boolean
+local function updateStartGrid()
+    if not startGrid.isOpen() then return false end
+    if not M.race or not parent or parent.activeEditor ~= M or escPressed() then
+        startGrid.close()
+        return false
+    end
+    return startGrid.onUpdate()
+end
+
+--- the start grid tool opened (nothing else selected meanwhile) or closed
+---@param open boolean
+---@param options table?
+local function onStartGridOpen(open, options)
+    if not open then return startGrid.close() end
+    if not M.race or not parent or parent.activeEditor ~= M then return end
+    propEditor.clearSelection()
+    stopPitPlacing()
+    draggingHandle = nil
+    gizmo.hide()
+    M.activeGateIndex, M.activeStartIndex, M.activePit = nil, nil, nil
+    pushActive()
+    extensions.hook("onBJRaceMarkersRefresh")
+    startGrid.open(options)
+end
+
+--- the grid laid out becomes the race's start positions (a slot keeps its pit box), or goes on after
+--- the ones there
+---@param positions {pos: table, dir: table}[]
+---@param append boolean
+local function applyStartGrid(positions, append)
+    if not M.race then return end
+    local starts = M.race.startPositions
+    if append then
+        for _, s in ipairs(positions) do starts[#starts + 1] = s end
+    else
+        for i, s in ipairs(positions) do s.pit = starts[i] and starts[i].pit or nil end
+        M.race.startPositions = positions
+    end
+    markDirty()
+    pushUpdate()
+    pushActive()
+    extensions.hook("onBJRaceMarkersRefresh")
+end
+
 -- camera-ray computation (hit-independent, unlike `cameraMouseRayCast`) lives in camera.lua's own
 -- `mouseRay()` now, shared with pointListEditor.lua's world-click selection which needed the same
 -- fix for the same reason ; see that function's own doc comment for the full rationale.
@@ -938,7 +992,7 @@ end
 --- geometry though, not a real engine gizmo, so there's no native widget to ask "was this click on
 --- you" ; raw `ui_imgui` mouse state + `camera.mouseRay()` stand in for that.
 local function onUpdate()
-    if updatePitPlacing() or propEditor.onUpdate() then
+    if updatePitPlacing() or updateStartGrid() or propEditor.onUpdate() then
         draggingHandle = nil
         return
     end
@@ -1009,7 +1063,7 @@ local function backfillRaceDefaults(race)
     if race.defaults.randomizeVehiclePool == nil then race.defaults.randomizeVehiclePool = false end
     -- mirrors services/races.lua's own RESPAWN_STRATEGIES values (no shared constant across the
     -- Lua/JS split here, same as this file's other hand-synced mirrors, e.g. deriveStepsFromParents)
-    if not table.includes({ "all", "norespawn", "lastcheckpoint", "inplace", "flipupright", "lastroad" },
+    if not table.includes({ "all", "norespawn", "lastcheckpoint", "inplace", "flipupright", "lastroad", "rapid" },
             race.defaults.respawnStrategy) then
         race.defaults.respawnStrategy = "lastcheckpoint"
     end
@@ -1114,6 +1168,7 @@ local function onOpen(raceId)
     stopPitPlacing()
     M.dirty = false
     propEditor.attach(propHost)
+    startGrid.attach({ apply = applyStartGrid })
     pushUpdate()
     pushActive()
     -- its gates and start positions drawn now (direct report : they only showed once one was
@@ -1258,6 +1313,10 @@ local function onWorldClick(clickType, data)
         if clickType == "right" then stopPitPlacing() end
         return
     end
+    if startGrid.ownsClick() then
+        if clickType == "right" then startGrid.onRightClick() end
+        return
+    end
     -- a prop armed : the click is the placing's
     if propEditor.onBJClick(clickType) then return end
     if clickType ~= "left" then return end
@@ -1398,6 +1457,7 @@ local function onCreateStart()
     if not M.race then return end
     local pos, dir = currentPositionDirection()
     if not pos then return end
+    startGrid.close()
     table.insert(M.race.startPositions, {
         pos = { x = pos.x, y = pos.y, z = pos.z },
         dir = { x = dir.x, y = dir.y, z = dir.z },
@@ -1909,6 +1969,10 @@ local function onInit(activityEditor)
     beamjoy_communications_ui.addHandler("BJEditorRaceSelectStart", onSelectStart)
     beamjoy_communications_ui.addHandler("BJEditorRaceCreateGate", onCreateGate)
     beamjoy_communications_ui.addHandler("BJEditorRaceCreateStart", onCreateStart)
+    beamjoy_communications_ui.addHandler("BJEditorRaceGridOpen", onStartGridOpen)
+    beamjoy_communications_ui.addHandler("BJEditorRaceGridOptions", startGrid.setOptions)
+    beamjoy_communications_ui.addHandler("BJEditorRaceGridClear", startGrid.clear)
+    beamjoy_communications_ui.addHandler("BJEditorRaceGridApply", startGrid.apply)
     beamjoy_communications_ui.addHandler("BJEditorRaceDeleteGate", onDeleteGate)
     beamjoy_communications_ui.addHandler("BJEditorRaceDeleteStart", onDeleteStart)
     beamjoy_communications_ui.addHandler("BJEditorRaceReorderGates", onReorderGates)
@@ -1932,6 +1996,7 @@ local function onInit(activityEditor)
     beamjoy_communications_ui.addHandler("BJEditorRacePitClearBox", onPitClearBox)
     beamjoy_communications_ui.addHandler("BJEditorRacePitDelete", onPitDelete)
     beamjoy_communications_ui.addHandler("BJEditorRacePitSet", onPitSet)
+    beamjoy_communications_ui.addHandler("BJEditorRaceEditSeq", function(seq) M.editSeq = tonumber(seq) or 0 end)
 end
 
 local function onClose()
@@ -1942,6 +2007,7 @@ local function onClose()
         draggingHandle = nil
         stopPitPlacing()
         M.race = nil
+        M.editSeq = 0
         M.savedRace = nil
         M.id = nil
         M.propsPending = nil

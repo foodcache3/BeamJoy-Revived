@@ -45,7 +45,7 @@ local EVENTS = { "Ready", "LeaderboardChanged", "RacesChanged", "MapChanged", "P
     "RacePhaseFinished", "RaceFinished", "RaceClosed", "EnvironmentChanged", "WhitelistChanged", "ConfigChanged", "ConfigAction",
     "PageOpened", "PageAction", "Hook",
     "ArenaOpened", "ArenaPlayerJoined", "ArenaPlayerLeft", "ArenaCountdown", "ArenaStarted", "ArenaReached",
-    "ArenaContact", "ArenaBelow", "ArenaReset", "ArenaTimeUp", "ArenaEnded" }
+    "ArenaContact", "ArenaBelow", "ArenaMeasured", "ArenaPassive", "ArenaReset", "ArenaTimeUp", "ArenaEnded" }
 local LEADERBOARD_LIMIT_DEFAULT = 100
 
 --- the questions BeamJoy asks plugins (see raceGrid.lua)
@@ -1430,13 +1430,26 @@ end
 --- Set for an arena round's sessionId, they go by themselves when the round ends
 M.MAX_MARKERS = 64
 local MARKER_COLOR = "#ffcc00"
----@type table<string, {plugin: string, id: string, audience: integer[]?}[]> arena sessionId -> its markers
+--- (an always-on arena's are everyone's, those joining later too : each keeps what it draws)
+---@type table<string, {plugin: string, id: string, audience: integer[]?, payload: table?}[]> arena sessionId -> its markers
 M.sessionMarkers = {}
 
 local function markerColor(v)
     if absent(v) then return MARKER_COLOR end
     if type(v) ~= "string" or not v:match("^#%x%x%x%x%x%x$") then return nil end
     return v:lower()
+end
+
+--- an always-on arena's marker set again elsewhere, or cleared : no longer one for those joining
+---@param plugin string
+---@param id string? all of the plugin's when nil
+local function forgetPassiveMarker(plugin, id)
+    for _, list in pairs(M.sessionMarkers) do
+        for i = #list, 1, -1 do
+            local m = list[i]
+            if m.payload and m.plugin == plugin and (id == nil or m.id == id) then table.remove(list, i) end
+        end
+    end
 end
 
 M.methods["markers.set"] = function(params, ctx)
@@ -1462,13 +1475,18 @@ M.methods["markers.set"] = function(params, ctx)
     if not ring and not beam then return nil, "badParams", "a ring, a beam, or both" end
     local ok, audience, code, err = targetAudience(params)
     if not ok then return nil, code, err end
-    if not absent(params.sessionId) and services_apiArenas and services_apiArenas.arenaAudience(params.sessionId) then
-        local list = M.sessionMarkers[params.sessionId] or {}
-        M.sessionMarkers[params.sessionId] = list
-        list[#list + 1] = { plugin = plugin, id = id, audience = audience }
+    local payload = { action = "set", plugin = plugin, id = id, pos = pos, ring = ring, beam = beam,
+        max = M.MAX_MARKERS }
+    forgetPassiveMarker(plugin, id)
+    local arena = not absent(params.sessionId) and services_apiArenas and services_apiArenas.sessionOf(params.sessionId)
+    if arena then
+        local list = M.sessionMarkers[arena.id] or {}
+        M.sessionMarkers[arena.id] = list
+        -- an always-on arena : shown to everyone, by each game only while its player drives around
+        if arena.passive then audience, payload.passive = nil, true end
+        list[#list + 1] = { plugin = plugin, id = id, audience = audience, payload = arena.passive and payload or nil }
     end
-    sendTo(audience, "pluginMarker", { action = "set", plugin = plugin, id = id, pos = pos, ring = ring, beam = beam,
-        max = M.MAX_MARKERS })
+    sendTo(audience, "pluginMarker", payload)
     return { players = audience and #audience or nil }
 end
 
@@ -1482,6 +1500,9 @@ M.methods["markers.clear"] = function(params, ctx)
     end
     local ok, audience, code, err = targetAudience(params)
     if not ok then return nil, code, err end
+    local arena = not absent(params.sessionId) and services_apiArenas and services_apiArenas.sessionOf(params.sessionId)
+    if arena and arena.passive then audience = nil end
+    if audience == nil then forgetPassiveMarker(plugin, id) end
     sendTo(audience, "pluginMarker", { action = "clear", plugin = plugin, id = id })
     return { players = audience and #audience or nil }
 end
@@ -2406,9 +2427,19 @@ local function onPlayerDisconnect(playerID)
     emit("PlayerLeft", { id = playerID, name = name, players = math.max(0, count) })
 end
 
+--- the always-on arenas' markers, for a player joining (an empty list too : a map change clears them)
+local function onBJRequestCache(caches)
+    local markers = {}
+    for _, list in pairs(M.sessionMarkers) do
+        for _, m in ipairs(list) do markers[#markers + 1] = m.payload end
+    end
+    caches.pluginMarkers = markers
+end
+
 M.onInit = onInit
 M.onUpdate = onUpdate
 M.onMapChanged = onMapChanged
+M.onBJRequestCache = onBJRequestCache
 M.onPlayerJoin = onPlayerJoin
 M.onPlayerDisconnect = onPlayerDisconnect
 

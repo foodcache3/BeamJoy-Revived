@@ -4,6 +4,17 @@ M.init = function (beamjoyStore) {
     parent = beamjoyStore;
 };
 
+// one field of an editor's echo from Lua, merged into what's on screen (`local`) and into what was
+// last sent or received (`base`). An echo only knows the edits sent before it : a field edited here
+// since keeps its value AND its old base, so the next send still carries it. `stale` : a newer edit
+// is already on its way to Lua, so this echo's value is the older one (typed characters used to be
+// deleted by it)
+M.mergeEcho = function (local, base, echo, key, stale) {
+    if (stale || !angular.equals(local[key], base[key])) return;
+    local[key] = echo[key];
+    base[key] = angular.copy(echo[key]);
+};
+
 M.rgbToHex = function (rgb) {
     let res = "#";
     [rgb.r, rgb.g, rgb.b].forEach((v) => {

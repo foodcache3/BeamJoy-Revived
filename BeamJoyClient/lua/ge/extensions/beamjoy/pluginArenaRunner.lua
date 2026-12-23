@@ -68,6 +68,12 @@ local function myCurrentVehicle()
     return beamjoy_vehicles.getCurrentOwn() or (M.myVehicleVid and beamjoy_vehicles.getVehicle(M.myVehicleVid))
 end
 
+--- the player's own car, even while they're in an extra one (pluginArenaVehicles.lua)
+local function myMainVehicle()
+    if beamjoy_pluginArenaVehicles then return beamjoy_pluginArenaVehicles.mainVehicle() end
+    return beamjoy_vehicles.getCurrentOwn()
+end
+
 -- ---------------------------------------------------------------------------------------------
 -- colors
 
@@ -114,7 +120,7 @@ local function restoreOriginalPaint()
     if not M.originalPaints then return end
     local snap = M.originalPaints
     M.originalPaints = nil
-    local myVeh = beamjoy_vehicles.getCurrentOwn()
+    local myVeh = myMainVehicle()
     if not myVeh then return end
     local data = {}
     for slot = 1, 3 do
@@ -131,7 +137,7 @@ local function applyColor()
     if hex == M.appliedHex then return end
     if not hex then return restoreOriginalPaint() end
     local color = hexColor(hex)
-    local myVeh = beamjoy_vehicles.getCurrentOwn()
+    local myVeh = myMainVehicle()
     if not color or not myVeh then return end
     if not M.originalPaints then
         local veh = myVeh.veh
@@ -286,6 +292,12 @@ local function setBenched(benched)
         beamjoy_vehicles.setFreeze(myVeh.vid, benched or M.scenarioLocked)
         beamjoy_vehicles.setGhostReason(myVeh.vid, GHOST, benched, not benched)
     end
+    local main = myMainVehicle()
+    if main and (not myVeh or main.vid ~= myVeh.vid) then
+        beamjoy_vehicles.setFreeze(main.vid, benched)
+        beamjoy_vehicles.setGhostReason(main.vid, GHOST, benched, not benched)
+    end
+    if beamjoy_pluginArenaVehicles then beamjoy_pluginArenaVehicles.setBenched(benched, GHOST) end
     extensions.beamjoy_restrictions.update()
 end
 
@@ -300,6 +312,8 @@ end
 
 local function clearGameState()
     local had = M.session ~= nil
+    -- the extra vehicles first : everything below is for their own car
+    if beamjoy_pluginArenaVehicles then beamjoy_pluginArenaVehicles.clear() end
     M.session = nil
     M.gameStartTimeMs, M.roundDeadlineTargetMs = nil, nil
     M.gridReadyTargetMs, M.gridTimeoutTargetMs = nil, nil
@@ -570,6 +584,7 @@ local function onSessionUpdate(session)
     end
 
     if session.state == "FINISHED" and not wasFinished then
+        if beamjoy_pluginArenaVehicles then beamjoy_pluginArenaVehicles.clear() end
         unlockScenario()
         camera.unblockCameras()
         setBenched(false)
@@ -636,6 +651,11 @@ local function onBJVehicleInstantiated(vid)
     if not p then return end
     local mpVeh = beamjoy_vehicles.getVehicle(vid, true)
     if not mpVeh or not mpVeh.isLocal then return end
+    -- an extra one of the plugin's : not the car they play the round with
+    if beamjoy_pluginArenaVehicles and beamjoy_pluginArenaVehicles.isExtra(vid) then
+        if M.benched then beamjoy_pluginArenaVehicles.setBenched(true, GHOST) end
+        return
+    end
     if M.session.state == "GAME" then
         M.myVehicleVid = vid
         M.originalPaints, M.appliedHex = nil, nil

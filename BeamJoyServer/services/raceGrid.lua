@@ -105,6 +105,8 @@
 ---@field clockBaseMs integer? what their race times count from (the shared clock) : their own start,
 ---or the phase's green light (a mid-phase join into a race). nil : the green light
 ---@field runStartPosition table? where their personal start is (the first slot, or a free one)
+---@field earlierBestLapMs integer? their best lap before they started over ("rapid" respawns) : it
+---still counts, its lap is no longer in lapTimes
 ---@field elapsedOffsetMs integer? their laps' time before clockBaseMs (a run's clock starts at 0)
 ---@field outLapPending boolean? on their out lap (settings.outLap) : not timed until the line
 ---@field awaitingStart boolean? a plugin's phase (start = "plugin") : held on their slot until the
@@ -734,7 +736,7 @@ end
 ---@param p BJRaceParticipant
 ---@return integer?
 local function countedBestLap(p)
-    local best
+    local best = p.earlierBestLapMs
     for lap, t in ipairs(p.lapTimes or {}) do
         if not isPitLap(p, lap) and (not best or t < best) then best = t end
     end
@@ -822,6 +824,7 @@ local function summarize(session)
         id = session.id,
         raceId = session.raceId,
         raceName = race and race.name or "?",
+        loopable = race and race.loopable == true,
         starterName = starter and resolveDisplayName(starter.playerID, starter.playerName) or session.hostName or "?",
         joinable = session.joinable,
         participantCount = session.participants:length(),
@@ -2749,6 +2752,7 @@ local function resetForPhase(p)
     p.gateTimes, p.lapTimes = {}, {}
     p.finishOrder, p.discordResult = nil, nil
     p.bestLapMs, p.bestLapAtMs, p.bestLapGateTimes, p.liveDeltaMs = nil, nil, nil, nil
+    p.earlierBestLapMs = nil
     p.currentSector, p.sectorStartMs = 1, 0
     p.lapSectors, p.lapSectorHistory, p.bestSectorMs = {}, {}, {}
     p.finished, p.dnf = false, false
@@ -4046,7 +4050,8 @@ local function raceReset(ctxt, sessionId)
     p.lastResetMs = now
     local s = session.settings
     local addedMs
-    if s.resetPenaltyEnabled and s.resetPenaltyMode == "time" and s.respawnStrategy ~= "norespawn" then
+    if s.resetPenaltyEnabled and s.resetPenaltyMode == "time" and s.respawnStrategy ~= "norespawn" and
+        s.respawnStrategy ~= services_races.RESPAWN_STRATEGIES.RAPID then
         local before = p.penaltyMs or 0
         p.penaltyMs = math.min(STAFF_PENALTY_TOTAL_MAX_MS,
             before + math.floor((tonumber(s.resetPenaltySeconds) or 5) * 1000))
@@ -4054,6 +4059,47 @@ local function raceReset(ctxt, sessionId)
     end
     apiEvent("racerReset", session, p, addedMs)
     if addedMs and addedMs > 0 then pushSessionUpdate(session, true) end
+end
+
+--- a "rapid" restart's countdown (3-2-1), ms
+local RAPID_COUNTDOWN_MS = 3000
+
+--- the "rapid" respawn : a racer's reset starts their attempt over, from their start position after a
+--- 3-2-1. In a race everything they did goes (laps, clock) ; where each lap or run stands on its own
+--- (qualifying, a point-to-point track's runs, a plugin's phase) the ones done stay, the one under
+--- way starts over. Their best lap counts either way
+---@param ctxt BJSContext
+---@param sessionId string
+local function raceRestart(ctxt, sessionId)
+    if not ctxt.sender then return end
+    local session = M.sessions[sessionId]
+    if not session or session.state ~= "RACE" or
+        session.settings.respawnStrategy ~= services_races.RESPAWN_STRATEGIES.RAPID then
+        return
+    end
+    local p = session.participants[ctxt.senderID]
+    if not p or p.finished or p.dnf or p.disqualified or p.sittingOut or p.awaitingStart then return end
+    local race = getRace(session)
+    if not race then return end
+    local now = services_clockSync.nowMs()
+    -- a start already counting down (this one's, reported twice)
+    if p.startAtMs and now < p.startAtMs then return end
+    p.lastResetMs = now
+    apiEvent("racerReset", session, p)
+
+    local phase = currentPhase(session)
+    local keepLaps = services_racePhases.runs(phase, race) or phase.start == services_racePhases.START.PLUGIN or
+        session.settings.ranking == services_racePhases.RANKING.BEST
+    endPitPass(p)
+    if not keepLaps then
+        p.earlierBestLapMs = countedBestLap(p)
+        p.currentLap = 1
+        p.lapTimes, p.lapSectorHistory = {}, {}
+        p.pitStops, p.pitLaps, p.pitTyreSet = nil, nil, nil
+    end
+    local position = pitStartBox(session, race, p) or p.runStartPosition or p.startPosition or race.startPositions[1]
+    personalStart(session, p, position, 0, false, RAPID_COUNTDOWN_MS)
+    pushSessionUpdate(session)
 end
 
 -- ---------------------------------------------------------------------------------------------
@@ -4617,6 +4663,7 @@ local function onInit()
     communications_rx.addHandler("raceStaffAction", M.raceStaffAction)
     communications_rx.addHandler("raceStaffPhase", M.raceStaffPhase)
     communications_rx.addHandler("raceReset", M.raceReset)
+    communications_rx.addHandler("raceRestart", M.raceRestart)
     communications_rx.addHandler("racePit", M.racePit)
     communications_rx.addHandler("raceJumpStart", M.raceJumpStart)
     -- games before client build 2759
@@ -4933,6 +4980,7 @@ M.raceSpectate = raceSpectate
 M.raceStopSpectate = raceStopSpectate
 M.raceStaffAction = raceStaffAction
 M.raceReset = raceReset
+M.raceRestart = raceRestart
 M.racePit = racePit
 M.raceStartNow = raceStartNow
 M.findSessionByParticipant = findSessionByParticipant

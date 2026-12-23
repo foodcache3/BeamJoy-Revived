@@ -16,8 +16,13 @@ local M = {
     arenaId = nil,
     name = "",
     enabled = false,
+    --- always on, for a type that offers it
+    passive = false,
     options = {},
     settings = {},
+    --- the arena's props, edited by the props editor (ui/propEditor.lua) as in infectedEditor.lua
+    ---@type table[]
+    props = {},
     blank = false,
 }
 ---@type BJActivityEditorCommon?
@@ -41,6 +46,7 @@ local listEditor = pointListEditor.new({
         requestState = "BJEditorPluginArenaRequestState",
     },
     isActive = function() return parent ~= nil and parent.activeEditor == M end,
+    props = function() return M.props end,
 })
 
 ---@param hex string?
@@ -86,7 +92,7 @@ local function pushMeta()
         typeKey = M.typeKey,
         type = t and {
             key = t.key, name = t.name, plugin = t.plugin, teams = t.teams, places = t.places,
-            options = t.options or {}, defaults = t.defaults or {},
+            options = t.options or {}, defaults = t.defaults or {}, passive = t.passive,
         } or nil,
         arenas = table.map(M.typeKey and beamjoy_pluginArena.arenas[M.typeKey] or {}, function(a)
             return { id = a.id, name = a.name, enabled = a.enabled == true }
@@ -96,6 +102,7 @@ local function pushMeta()
         blank = M.blank,
         name = M.name,
         enabled = M.enabled,
+        passive = M.passive,
         options = M.options,
         settings = M.settings,
     })
@@ -112,6 +119,8 @@ local function load(arena, keepSelection)
     M.enabled = arena.enabled == true
     M.options = table.clone(arena.options or {})
     M.settings = table.clone(arena.settings or {})
+    M.passive = arena.passive == true
+    M.props = table.clone(arena.props or {})
     listEditor.open(arena.places or {}, keepSelection)
     pushMeta()
 end
@@ -190,9 +199,10 @@ local function onSetMeta(meta)
     if not active() or type(meta) ~= "table" then return end
     if type(meta.name) == "string" then M.name = meta.name:sub(1, 40) end
     if meta.enabled ~= nil then M.enabled = meta.enabled == true end
+    if meta.passive ~= nil then M.passive = meta.passive == true end
     if type(meta.options) == "table" then M.options = meta.options end
     if type(meta.settings) == "table" then M.settings = meta.settings end
-    pushMeta()
+    -- no pushMeta : the UI has these already, and an echo would undo what's typed meanwhile
     listEditor.markDirty()
 end
 
@@ -208,7 +218,7 @@ local function onSave()
         end)
     end
     beamjoy_pluginArena.save(key, {
-        id = M.arenaId, name = M.name, enabled = M.enabled,
+        id = M.arenaId, name = M.name, enabled = M.enabled, passive = M.passive, props = M.props,
         places = places, options = M.options, settings = M.settings,
     })
     beamjoy_communications.addOneUseHandler("pluginArenaSaved", function(ok, err, id)

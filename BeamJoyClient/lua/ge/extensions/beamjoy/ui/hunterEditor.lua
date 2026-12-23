@@ -179,7 +179,7 @@ end
 local function onSetDefaults(defaults)
     if not parent or parent.activeEditor ~= M then return end
     M.defaults = defaults or {}
-    pushMeta()
+    -- no pushMeta : the UI has these already, and an echo would undo what's typed meanwhile
     listEditor.markDirty()
 end
 

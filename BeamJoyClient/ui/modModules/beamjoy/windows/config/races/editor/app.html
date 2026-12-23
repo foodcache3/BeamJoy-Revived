@@ -307,6 +307,14 @@
             >
                 <icon name="add"></icon>
             </button>
+            <button
+                class="btn"
+                ng-class="$ctrl.grid.open ? 'warning' : 'info'"
+                ng-click="$ctrl.toggleGrid($event)"
+                title="{{'beamjoy.window.config.tabs.races.grid.tooltip' | translate}}"
+            >
+                {{'beamjoy.window.config.tabs.races.grid' | translate}}
+            </button>
             <span class="flex-grow-1"></span>
         </div>
         <div class="d-flex gap-1 mt-2 mb-2 align-center" ng-if="$ctrl.activeSection === 'pits'">
@@ -682,6 +690,60 @@
     </div>
 
     <div class="section-panel" ng-if="$ctrl.activeSection === 'starts'">
+        <!-- a whole grid at once, along points clicked on the track (ui/startGrid.lua) -->
+        <div class="p-2 mb-2" ng-if="$ctrl.grid.open">
+            <div class="small opacity-70 mb-1">{{'beamjoy.window.config.tabs.races.grid.hint' | translate}}</div>
+            <table class="w-100">
+                <tr>
+                    <td class="text-right" title="{{'beamjoy.window.config.tabs.races.grid.count.tooltip' | translate}}">
+                        {{'beamjoy.window.config.tabs.races.grid.count' | translate}}
+                    </td>
+                    <td><bj-slider ng-model="$ctrl.gridOptions.count" min="1" max="40" hard-max="64" step="1"></bj-slider></td>
+                </tr>
+                <tr>
+                    <td class="text-right" title="{{'beamjoy.window.config.tabs.races.grid.columns.tooltip' | translate}}">
+                        {{'beamjoy.window.config.tabs.races.grid.columns' | translate}}
+                    </td>
+                    <td><bj-slider ng-model="$ctrl.gridOptions.columns" min="1" max="4" hard-max="8" step="1"></bj-slider></td>
+                </tr>
+                <tr>
+                    <td class="text-right" title="{{'beamjoy.window.config.tabs.races.grid.rowSpacing.tooltip' | translate}}">
+                        {{'beamjoy.window.config.tabs.races.grid.rowSpacing' | translate}}
+                    </td>
+                    <td><bj-slider ng-model="$ctrl.gridOptions.rowSpacing" min="2" max="25" hard-max="50" step="0.5"></bj-slider></td>
+                </tr>
+                <tr ng-if="$ctrl.gridOptions.columns > 1">
+                    <td class="text-right" title="{{'beamjoy.window.config.tabs.races.grid.columnSpacing.tooltip' | translate}}">
+                        {{'beamjoy.window.config.tabs.races.grid.columnSpacing' | translate}}
+                    </td>
+                    <td><bj-slider ng-model="$ctrl.gridOptions.columnSpacing" min="1.5" max="10" hard-max="20" step="0.25"></bj-slider></td>
+                </tr>
+                <tr ng-if="$ctrl.gridOptions.columns > 1">
+                    <td class="text-right" title="{{'beamjoy.window.config.tabs.races.grid.stagger.tooltip' | translate}}">
+                        {{'beamjoy.window.config.tabs.races.grid.stagger' | translate}}
+                    </td>
+                    <td><bj-slider ng-model="$ctrl.gridOptions.stagger" min="0" max="15" hard-max="25" step="0.5"></bj-slider></td>
+                </tr>
+                <tr ng-if="$ctrl.gridOptions.columns > 1">
+                    <td class="text-right" title="{{'beamjoy.window.config.tabs.races.grid.flip.tooltip' | translate}}">
+                        {{'beamjoy.window.config.tabs.races.grid.flip' | translate}}
+                    </td>
+                    <td><bj-toggle ng-model="$ctrl.gridOptions.flip"></bj-toggle></td>
+                </tr>
+            </table>
+            <div class="d-flex gap-1 mt-1">
+                <button class="btn success" ng-disabled="$ctrl.grid.points === 0" ng-click="$ctrl.applyGrid($event, false)">
+                    {{($ctrl.race.startPositions.length > 0 ? 'beamjoy.window.config.tabs.races.grid.replace' : 'beamjoy.window.config.tabs.races.grid.create') | translate}}
+                </button>
+                <button class="btn info" ng-if="$ctrl.race.startPositions.length > 0" ng-disabled="$ctrl.grid.points === 0"
+                    ng-click="$ctrl.applyGrid($event, true)">
+                    {{'beamjoy.window.config.tabs.races.grid.append' | translate}}
+                </button>
+                <button class="btn neutral" ng-disabled="$ctrl.grid.points === 0" ng-click="$ctrl.clearGrid($event)">
+                    {{'beamjoy.window.config.tabs.races.grid.clear' | translate}}
+                </button>
+            </div>
+        </div>
         <bj-sort-separator
             class="start-edge"
             ng-if="$ctrl.race.startPositions.length > 1"
@@ -1059,7 +1121,7 @@
                     <bj-slider ng-model="$ctrl.race.defaults.rejoinGraceMinutes" min="0" max="60" hard-max="120" step="1"></bj-slider>
                 </td>
             </tr>
-            <tr ng-if="$ctrl.race.defaults.respawnStrategy !== 'norespawn'">
+            <tr ng-if="$ctrl.race.defaults.respawnStrategy !== 'norespawn' && $ctrl.race.defaults.respawnStrategy !== 'rapid'">
                 <td
                     class="text-right"
                     title="{{'beamjoy.window.config.tabs.races.resetPenaltyEnabled.tooltip' | translate}}"
@@ -1068,7 +1130,7 @@
                 </td>
                 <td><bj-toggle ng-model="$ctrl.race.defaults.resetPenaltyEnabled"></bj-toggle></td>
             </tr>
-            <tr ng-if="$ctrl.race.defaults.respawnStrategy !== 'norespawn' && $ctrl.race.defaults.resetPenaltyEnabled">
+            <tr ng-if="$ctrl.race.defaults.respawnStrategy !== 'norespawn' && $ctrl.race.defaults.respawnStrategy !== 'rapid' && $ctrl.race.defaults.resetPenaltyEnabled">
                 <td
                     class="text-right"
                     title="{{'beamjoy.window.config.tabs.races.resetPenaltyMode.tooltip' | translate}}"
@@ -1088,7 +1150,7 @@
                     </div>
                 </td>
             </tr>
-            <tr ng-if="$ctrl.race.defaults.respawnStrategy !== 'norespawn' && $ctrl.race.defaults.resetPenaltyEnabled">
+            <tr ng-if="$ctrl.race.defaults.respawnStrategy !== 'norespawn' && $ctrl.race.defaults.respawnStrategy !== 'rapid' && $ctrl.race.defaults.resetPenaltyEnabled">
                 <td
                     class="text-right"
                     title="{{'beamjoy.window.config.tabs.races.resetPenaltySeconds.tooltip' | translate}}"

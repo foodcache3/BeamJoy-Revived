@@ -261,6 +261,8 @@ end
 
 local function pushUpdate()
     local list = props() or {}
+    -- the last edit the UI sent, first : it leaves newer ones alone
+    beamjoy_communications_ui.send("BJEditorPropsEditSeq", M.editSeq or 0)
     beamjoy_communications_ui.send("BJEditorPropsUpdate", list)
     -- whether cars hit each prop : its own say, else its meshes' (beamjoy_props.isSolid ; direct
     -- report : props whose mesh has no collision said solid)
@@ -2892,6 +2894,7 @@ local function onInit()
         M.onSelectProp(index, part, mode)
     end)
     ui.addHandler("BJEditorPropsSet", onSetProp)
+    ui.addHandler("BJEditorPropsEditSeq", function(seq) M.editSeq = tonumber(seq) or 0 end)
     ui.addHandler("BJEditorPropsDelete", onDeleteProp)
     ui.addHandler("BJEditorPropsDeleteSelected", onDeleteSelectedProps)
     ui.addHandler("BJEditorPropsGroup", onGroupProps)

@@ -6,7 +6,7 @@
 
 local M = {
     dependencies = { "services_api", "services_core", "services_pluginArenas", "services_pluginArenaGrid",
-        "services_pluginArenaWatch", "communications_tx" },
+        "services_pluginArenaVehicles", "services_pluginArenaWatch", "services_pluginArenaPassive", "communications_tx" },
 
     ---@type table<integer, {target: integer, plugin: string, sessionId: string?}> viewer -> who their route follows
     follows = {},
@@ -28,22 +28,32 @@ local function pid(v)
     return v and math.floor(v) or nil
 end
 
+--- a round, or an always-on arena
+---@param sessionId any
+---@return table?
+local function sessionOf(sessionId)
+    if type(sessionId) ~= "string" then return nil end
+    return services_pluginArenaGrid.sessions[sessionId] or services_pluginArenaPassive.sessions[sessionId]
+end
+
 --- one of the plugin's own sessions
 ---@return table? session, string? code, string? why
 local function ownSession(params, plugin)
-    local session = type(params.sessionId) == "string" and services_pluginArenaGrid.sessions[params.sessionId]
+    local session = sessionOf(params.sessionId)
     if not session then return nil, "notFound", "no arena session " .. tostring(params.sessionId) end
     if session.plugin ~= plugin then return nil, "forbidden", "that session is another plugin's" end
     return session
 end
 
---- the participants of an arena session (of one team when given) : nil when there's no such session
+--- the participants of an arena session (of one team when given ; an always-on arena's are the
+--- players driving around) : nil when there's no such session
 ---@param sessionId any
 ---@param team string?
 ---@return integer[]?
 local function arenaAudience(sessionId, team)
-    local session = type(sessionId) == "string" and services_pluginArenaGrid.sessions[sessionId]
+    local session = sessionOf(sessionId)
     if not session then return nil end
+    if session.passive then return services_pluginArenaPassive.audience() end
     local list = {}
     session.participants:forEach(function(p)
         if absent(team) or p.team == team then list[#list + 1] = p.playerID end
@@ -59,19 +69,22 @@ local function sessionOut(session)
         sessionId = session.id, type = session.key, state = session.state,
         arena = { id = session.arenaId, name = session.arenaName },
         options = session.options, players = services_pluginArenaGrid.playersOut(session),
+        passive = session.passive or nil,
+        places = session.passive and services_pluginArenaGrid.placesOut(session) or nil,
     }
 end
 
---- an arena action : checks the plugin and its session, then runs fn(session) -> ok, why
+--- an arena action : checks the plugin and its round, then runs fn(session, params, ctx) -> ok, why
 local function action(fn)
     return function(params, ctx)
         local plugin, perr = pluginOf(ctx)
         if not plugin then return nil, "badParams", perr end
         local session, code, why = ownSession(params, plugin)
         if not session then return nil, code, why end
-        local ok, err = fn(session, params)
+        if session.passive then return nil, "badParams", "that's an always-on arena : it has no round" end
+        local ok, err = fn(session, params, ctx)
         if not ok then return nil, "badParams", err end
-        return {}
+        return ok == services_api.LATER and ok or {}
     end
 end
 
@@ -99,6 +112,9 @@ local function install()
         services_pluginArenaGrid.sessions:forEach(function(s)
             if s.plugin == plugin then list[#list + 1] = sessionOut(s) end
         end)
+        services_pluginArenaPassive.sessions:forEach(function(s)
+            if s.plugin == plugin then list[#list + 1] = sessionOut(s) end
+        end)
         return { sessions = list }
     end
 
@@ -122,6 +138,18 @@ local function install()
     end)
     methods["arena.respawn"] = action(function(s, p)
         return services_pluginArenaGrid.respawn(s, pid(p.playerId))
+    end)
+    -- extra vehicles (services/pluginArenaVehicles.lua) : answered once the player's game has it
+    methods["arena.spawnVehicle"] = action(function(s, p, ctx)
+        if not ctx.respond then return false, "no way to answer later" end
+        local ok, why = services_pluginArenaVehicles.spawn(s, p, ctx.respond)
+        return ok and services_api.LATER, why
+    end)
+    methods["arena.removeVehicle"] = action(function(s, p)
+        return services_pluginArenaVehicles.remove(s, p.playerId, p.vid)
+    end)
+    methods["arena.enterVehicle"] = action(function(s, p)
+        return services_pluginArenaVehicles.enter(s, p.playerId, not absent(p.vid) and p.vid or nil)
     end)
     methods["arena.end"] = action(function(s, p)
         if s.state ~= "GAME" then return false, "only during the game" end
@@ -188,6 +216,7 @@ local function emitArena(name, session, data)
     out.sessionId = session.id
     out.arena = { type = session.key, id = session.arenaId, name = session.arenaName }
     out.map = services_core.getCurrentMap()
+    out.passive = session.passive or nil
     services_api.emit(name, out)
     if name == "ArenaEnded" then
         for viewer, f in pairs(M.follows) do
@@ -218,6 +247,7 @@ end
 M.onInit = onInit
 M.onPlayerDisconnect = onPlayerDisconnect
 M.arenaAudience = arenaAudience
+M.sessionOf = sessionOf
 M.emitArena = emitArena
 
 return M

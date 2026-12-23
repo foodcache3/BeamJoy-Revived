@@ -11,7 +11,7 @@
 
 local M = {
     dependencies = { "dao_activity", "services_core", "services_players", "services_permissions",
-        "services_pluginOverlay", "services_pluginUi", "communications_tx", "communications_rx" },
+        "services_pluginOverlay", "services_pluginUi", "services_props", "communications_tx", "communications_rx" },
 
     ACTIVITY_TYPE = "pluginArenas",
     MAX_TYPES = 4,
@@ -86,6 +86,8 @@ local function cleanType(plugin, def)
         key = plugin .. ":" .. tid, plugin = plugin, id = tid, name = name,
         description = text(def.description, 200),
         teamPick = def.teamPick == true,
+        -- always-on arenas : staff may switch an arena to it (true), or every arena is ("only")
+        passive = def.passive == "only" and "only" or def.passive == true or nil,
         places = {}, options = {}, lockedOptions = {},
     }
 
@@ -123,11 +125,15 @@ local function cleanType(plugin, def)
         place.min = num(p.min, p.kind == "spawns" and 1 or 0, 0, M.MAX_POINTS, true)
         place.max = num(p.max, M.MAX_POINTS, 1, M.MAX_POINTS, true)
         if place.max < place.min then return nil, "place " .. pid .. " : max is under min" end
-        if p.kind == "spots" then place.radius = num(p.radius, M.SPOT_RADIUS_DEFAULT, 1, 100) end
+        if p.kind == "spots" then
+            place.radius = num(p.radius, M.SPOT_RADIUS_DEFAULT, 1, 100)
+            -- cars going through are measured (ArenaMeasured)
+            place.measure = p.measure == true or nil
+        end
         if p.kind == "spawns" then hasSpawns = true end
         out.places[#out.places + 1] = place
     end
-    if not hasSpawns then return nil, "an arena type needs a spawns list" end
+    if not hasSpawns and out.passive ~= "only" then return nil, "an arena type needs a spawns list" end
 
     if def.options ~= nil then
         if type(def.options) ~= "table" then return nil, "options must be a list" end
@@ -167,7 +173,7 @@ local function typeOut(t)
     return {
         key = t.key, plugin = t.plugin, id = t.id, name = t.name, description = t.description,
         teams = t.teams, teamPick = t.teamPick, places = t.places, options = t.options,
-        lockedOptions = t.lockedOptions, minPlayers = t.minPlayers, maxPlayers = t.maxPlayers,
+        lockedOptions = t.lockedOptions, passive = t.passive, minPlayers = t.minPlayers, maxPlayers = t.maxPlayers,
         defaults = t.defaults,
     }
 end
@@ -205,6 +211,12 @@ local function cleanArena(t, arena)
     if #arena.name > M.NAME_MAX then arena.name = arena.name:sub(1, M.NAME_MAX) end
     if #arena.name == 0 then return "The arena needs a name" end
     arena.enabled = arena.enabled == true
+    arena.passive = t.passive == "only" or (t.passive == true and arena.passive == true) or nil
+
+    -- placed props (services/props.lua), spawned by each client for the arena's rounds
+    local props, propsErr = services_props.sanitize(arena.props, "An arena")
+    if not props then return propsErr end
+    arena.props = props
 
     local places = {}
     local given = type(arena.places) == "table" and arena.places or {}
@@ -223,7 +235,8 @@ local function cleanArena(t, arena)
     arena.places = places
     if arena.enabled then
         for _, place in ipairs(t.places) do
-            if #places[place.id] < place.min then
+            -- nobody spawns in an always-on arena
+            if #places[place.id] < place.min and not (arena.passive and place.kind == "spawns") then
                 return string.format("Enabling needs at least %d point(s) in %s", place.min, place.label)
             end
         end
@@ -258,11 +271,28 @@ end
 ---@param arena table?
 ---@return boolean
 local function isPlayable(t, arena)
-    if not t or not arena or arena.enabled ~= true then return false end
+    if not t or not arena or arena.enabled ~= true or t.passive == "only" or (t.passive and arena.passive) then
+        return false
+    end
     for _, place in ipairs(t.places) do
         if #((arena.places or {})[place.id] or {}) < place.min then return false end
     end
     return capacity(t, arena) >= t.minPlayers
+end
+
+--- an arena that's always on (services/pluginArenaPassive.lua)
+---@param t table?
+---@param arena table?
+---@return boolean
+local function isPassive(t, arena)
+    if not t or not arena or arena.enabled ~= true or not t.passive or
+        (t.passive ~= "only" and arena.passive ~= true) then
+        return false
+    end
+    for _, place in ipairs(t.places) do
+        if place.kind == "spots" and #((arena.places or {})[place.id] or {}) < place.min then return false end
+    end
+    return true
 end
 
 --- the engine's settings for a round : the start form's, else the arena's, else the type's, else
@@ -341,6 +371,7 @@ end
 local function pushCacheToAll()
     local caches = { pluginArenas = cacheOut() }
     communications_tx.sendToPlayer(communications_tx.ALL_PLAYERS, "sendCache", caches)
+    if services_pluginArenaPassive then services_pluginArenaPassive.sync() end
 end
 
 local function loadData()
@@ -494,6 +525,7 @@ M.unregister = unregister
 M.arenasOf = arenasOf
 M.getArena = getArena
 M.isPlayable = isPlayable
+M.isPassive = isPassive
 M.capacity = capacity
 M.buildSettings = buildSettings
 M.optionValues = optionValues

@@ -321,7 +321,8 @@ angular.module("beamjoy").component("bjRaceInfoResults", {
             else if (typeof minutes === "number") {
                 const time = fill("beamjoy.racePhases.minutesN", { n: minutes });
                 chips.push({ text: typeof lapsTotal === "number" ? `${time} / ${fill("beamjoy.raceInfo.lapCount", { n: lapsTotal })}` : time });
-            } else chips.push({ text: lapsTotal > 1 ? fill("beamjoy.raceInfo.lapCount", { n: lapsTotal }) : translate("beamjoy.raceInfo.pointToPoint") });
+            } else if (lapsTotal > 1) chips.push({ text: fill("beamjoy.raceInfo.lapCount", { n: lapsTotal }) });
+            chips.push({ text: translate(`beamjoy.raceInfo.${data.loopable ? "circuit" : "pointToPoint"}`) });
             if (best && !vd.event) chips.push({ text: translate("beamjoy.racePhases.rankings.best") });
             if (sectors > 1) chips.push({ text: fill("beamjoy.raceInfo.sectorCount", { n: sectors }) });
             chips.push({ text: fill(order.length === 1 ? "beamjoy.raceInfo.racerCountOne" : "beamjoy.raceInfo.racerCount", { n: order.length }) });

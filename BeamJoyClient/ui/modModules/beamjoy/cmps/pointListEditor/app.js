@@ -26,7 +26,11 @@ angular.module("beamjoy").component("bjPointListEditor", {
         (this.lists || []).forEach((l) => {
             this.data[l.key] = [];
         });
+        // the value being typed in a row's radius box : an update sent before it was finished doesn't
+        // take it back
+        let typed = null;
         $rootScope.$on(this.events.listsUpdate, (_, lists) => {
+            const before = this.data;
             this.data = lists || {};
             // Lua can't distinguish an empty table from an empty object, so an emptied-out list
             // can arrive as `{}` instead of `[]`; `{}.length` is undefined, not 0, which showed up
@@ -35,6 +39,11 @@ angular.module("beamjoy").component("bjPointListEditor", {
             (this.lists || []).forEach((l) => {
                 if (!Array.isArray(this.data[l.key])) this.data[l.key] = [];
             });
+            if (typed && Date.now() - typed.at < 1000) {
+                const was = before[typed.list] || [];
+                const now = this.data[typed.list] || [];
+                if (was.length === now.length && was[typed.index]) now[typed.index].radius = was[typed.index].radius;
+            }
         });
 
         this.activeList = null;
@@ -80,7 +89,9 @@ angular.module("beamjoy").component("bjPointListEditor", {
             beamjoyStore.send(this.events.setToVehicle, [list, index + 1]);
         };
         this.setRadius = (list, index, radius) => {
-            if (!this.events.setRadius) return;
+            typed = { list, index, at: Date.now() };
+            // half typed ("0.") or under the smallest : nothing to send yet
+            if (!this.events.setRadius || !(Number(radius) > 0)) return;
             beamjoyStore.send(this.events.setRadius, [list, index + 1, Number(radius)]);
         };
         this.setName = (list, index, name) => {

@@ -78,6 +78,12 @@ angular.module("beamjoy").factory("beamjoyPropEditor", function ($rootScope, $fi
     // the props as last received : a field only takes the received value when it wasn't edited
     // here since (a slider dragged while an update was on its way keeps its value)
     let previous = [];
+    // counts the sends : Lua hands the last one it got back before each list
+    let sentSeq = 0;
+    let echoSeq = 0;
+    $rootScope.$on("BJEditorPropsEditSeq", (_, seq) => {
+        echoSeq = Number(seq) || 0;
+    });
 
     const countOf = (list) =>
         list.reduce((n, prop) => {
@@ -91,6 +97,7 @@ angular.module("beamjoy").factory("beamjoyPropEditor", function ($rootScope, $fi
     // (Lua sends an empty list as {})
     $rootScope.$on("BJEditorPropsUpdate", (_, list) => {
         list = Array.isArray(list) ? list : [];
+        const base = angular.copy(list);
         if (p.props.length === list.length && previous.length === list.length) {
             list.forEach((echoed, i) => {
                 const local = p.props[i];
@@ -102,13 +109,14 @@ angular.module("beamjoy").factory("beamjoyPropEditor", function ($rootScope, $fi
                     if (!PROP_FIELDS.includes(k)) local[k] = echoed[k];
                 });
                 PROP_FIELDS.forEach((k) => {
-                    if (angular.equals(local[k], prev[k])) local[k] = echoed[k];
+                    base[i][k] = prev[k];
+                    beamjoyStore.utils.mergeEcho(local, base[i], echoed, k, echoSeq < sentSeq);
                 });
             });
         } else {
             p.props = list;
         }
-        previous = angular.copy(p.props);
+        previous = base;
         p.total = countOf(p.props);
         refreshHandleWidth();
     });
@@ -134,6 +142,9 @@ angular.module("beamjoy").factory("beamjoyPropEditor", function ($rootScope, $fi
 
     // the fields edited here since the last update, sent (the list debounces it)
     p.diff = () => {
+        if (angular.equals(p.props, previous)) return;
+        sentSeq += 1;
+        send("BJEditorPropsEditSeq", [sentSeq]);
         p.props.forEach((prop, i) => {
             const prev = previous[i];
             if (!prev) return;
@@ -153,6 +164,7 @@ angular.module("beamjoy").factory("beamjoyPropEditor", function ($rootScope, $fi
     // a props panel shown (a host opened, a section switched to) : Lua tells it everything again,
     // and has this PC's placing switches
     p.announce = () => {
+        send("BJEditorPropsEditSeq", [sentSeq]);
         send("BJEditorPropsSetKeepPlacing", [p.keepPlacing]);
         send("BJEditorPropsSetFixedRotation", [p.fixedRotation]);
         send("BJEditorPropsRequestState");

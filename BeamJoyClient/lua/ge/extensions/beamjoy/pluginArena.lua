@@ -44,11 +44,37 @@ end
 ---@param arena table
 ---@return boolean
 local function isPlayable(t, arena)
-    if arena.enabled ~= true then return false end
+    if arena.enabled ~= true or t.passive == "only" or (t.passive and arena.passive) then return false end
     for _, place in ipairs(t.places or {}) do
         if #((arena.places or {})[place.id] or {}) < (place.min or 0) then return false end
     end
     return capacity(t, arena) >= (t.minPlayers or 2)
+end
+
+--- an arena that's always on (services/pluginArenaPassive.lua)
+---@param t table
+---@param arena table
+---@return boolean
+local function isPassive(t, arena)
+    if arena.enabled ~= true or not t.passive or (t.passive ~= "only" and arena.passive ~= true) then return false end
+    for _, place in ipairs(t.places or {}) do
+        if place.kind == "spots" and #((arena.places or {})[place.id] or {}) < (place.min or 0) then return false end
+    end
+    return true
+end
+
+--- this map's always-on arenas
+---@return {type: table, arena: table}[]
+local function passives()
+    local list = {}
+    for _, t in ipairs(M.types) do
+        if t.passive then
+            for _, a in ipairs(M.arenas[t.key] or {}) do
+                if isPassive(t, a) then list[#list + 1] = { type = t, arena = a } end
+            end
+        end
+    end
+    return list
 end
 
 --- one row per arena for the start panel (no geometry)
@@ -59,13 +85,14 @@ local function pushInfo()
         for _, a in ipairs(M.arenas[t.key] or {}) do
             rows[#rows + 1] = {
                 id = a.id, name = a.name, enabled = isPlayable(t, a), places = capacity(t, a),
+                passive = isPassive(t, a) or nil,
                 options = a.options or {}, settings = a.settings or {},
             }
         end
         types[#types + 1] = {
             key = t.key, plugin = t.plugin, name = t.name, description = t.description,
             teams = t.teams, teamPick = t.teamPick, options = t.options or {},
-            lockedOptions = t.lockedOptions, minPlayers = t.minPlayers, defaults = t.defaults or {},
+            passive = t.passive, lockedOptions = t.lockedOptions, minPlayers = t.minPlayers, defaults = t.defaults or {},
             places = t.places, arenas = rows,
         }
     end
@@ -129,6 +156,7 @@ M.getType = getType
 M.getArena = getArena
 M.capacity = capacity
 M.isPlayable = isPlayable
+M.passives = passives
 M.pushInfo = pushInfo
 M.save = save
 M.delete = delete

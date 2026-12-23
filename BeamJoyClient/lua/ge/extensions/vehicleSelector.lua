@@ -39,7 +39,8 @@ local function capReached(adds)
     -- vehicle it knows about and this client still has is counted as before.
     local count = 0
     for _, v in pairs(self.vehicles or {}) do
-        if type(v) == "table" and not v.isAi and beamjoy_vehicles.vehicles:find(
+        -- `extra` : a plugin arena round's own, never counted (the server doesn't either)
+        if type(v) == "table" and not v.isAi and not v.extra and beamjoy_vehicles.vehicles:find(
                 function(mpVeh) return mpVeh.remoteVID == v.vid end) then
             count = count + 1
         end
@@ -109,6 +110,14 @@ local function spawnNewVehicle(model, opt)
     if req.state and not capReached(true) then
         return M.baseFunctions.core_vehicles.spawnNewVehicle(model, opt)
     end
+end
+
+--- the game's own spawn, without BeamJoy's checks : for a vehicle the server asked for
+--- (beamjoy/pluginArenaVehicles.lua)
+---@param model string
+---@param opt table
+function M.spawnUnchecked(model, opt)
+    return M.baseFunctions.core_vehicles.spawnNewVehicle(model, opt)
 end
 
 --- the unicycle gameplay_walk tracks as the player's own (one per player since 0.40)

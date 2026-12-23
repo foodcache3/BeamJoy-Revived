@@ -150,6 +150,11 @@ local function pushList()
     communications_tx.sendToPlayer(communications_tx.ALL_PLAYERS, "pluginArenaList", visible)
 end
 
+--- a player's extra vehicles go with their round (services/pluginArenaVehicles.lua)
+local function releaseVehicles(session, playerID)
+    if services_pluginArenaVehicles then services_pluginArenaVehicles.release(session.id, playerID) end
+end
+
 local function removeSession(session)
     for _, what in ipairs({ "readyTimeout", "gridTimeout", "countdown", "roundTimeout", "timeUpGrace",
         "nobodyGrace", "cleanup" }) do
@@ -157,6 +162,7 @@ local function removeSession(session)
     end
     session.participants:forEach(function(_, playerID)
         communications_tx.sendToPlayer(playerID, "pluginArenaRemoved", session.id)
+        releaseVehicles(session, playerID)
     end)
     M.sessions[session.id] = nil
     pushList()
@@ -245,6 +251,7 @@ local function finish(session, ending, reason)
     M.emit("ArenaEnded", session, { reason = reason, result = session.result, winners = session.winners })
     push(session)
     pushList()
+    session.participants:forEach(function(_, playerID) releaseVehicles(session, playerID) end)
     utils_async.delayTask(function() removeSession(session) end, session.settings.endTimeout,
         taskKey(session, "cleanup"))
 end
@@ -537,6 +544,7 @@ end
 local function dropParticipant(session, playerID, reason)
     if not session.participants[playerID] then return end
     session.participants[playerID] = nil
+    if reason ~= "disconnected" then releaseVehicles(session, playerID) end
     if session.state ~= "FINISHED" then
         M.emit("ArenaPlayerLeft", session, { playerId = playerID, reason = reason })
     end
@@ -579,9 +587,13 @@ local function onPlayerDisconnect(playerID)
 end
 
 --- a reset or a recover by a participant during the game (BeamMP's onVehicleReset)
-local function onVehicleReset(playerID)
+local function onVehicleReset(playerID, vehID)
     local session = findSessionByParticipant(playerID)
     if not session or session.state ~= "GAME" then return end
+    -- not one of their extra vehicles standing somewhere
+    local player = services_players.players:find(function(x) return x.playerID == playerID end)
+    local veh = player and player.vehicles and player.vehicles[vehID]
+    if veh and veh.extra and player.currentVehicle ~= veh.vid then return end
     local p = session.participants[playerID]
     if p.status ~= "playing" then return end
     M.emit("ArenaReset", session, { playerId = playerID, kind = "reset" })
@@ -695,6 +707,7 @@ M.onBJRequestCache = onBJRequestCache
 
 M.findSessionByParticipant = findSessionByParticipant
 M.playersOut = playersOut
+M.placesOut = placesOut
 M.start = start
 M.join = join
 M.leave = leave

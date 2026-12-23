@@ -151,6 +151,9 @@ you; copying it into `Resources/Server/` by hand, next to `BeamJoyServer`, does 
 - `example/BJFloodEscape/` is an arena mode with no teams: rising water (`arena.setFloor`), out
   after 5 s under it, done at an escape point, a full result, and the escape points marked with
   `markers.set`. Its client mod (`client/bjflood.zip`) moves the map's water for the round.
+- `example/BJStuntSpots/` is an [always-on](#always-on-arenas) arena type: speed traps and jumps
+  staff place on the map, each player's speed or jump shown as they drive through (`ArenaMeasured`),
+  and a new best told to everyone driving around.
 
 An example with a `client/` folder keeps its client mod there as one zip: `bj plugin install`
 puts that zip in `Resources/Client` and leaves the folder out of `Resources/Server`.
@@ -545,7 +548,8 @@ BJ.call("markers.clear", { playerId = id })   -- all of yours, for that player
 
 ### `arenas.register` `{id, name, ...}` / `arenas.unregister` `{id?}` / `arenas.sessions`
 An [arena](#arenas) game type (`BJ.arena` sends it again whenever BeamJoy restarts). `sessions`
-lists your types' rounds : `{sessionId, type, state, arena, options, players}`.
+lists your types' rounds : `{sessionId, type, state, arena, options, players}`, and your
+[always-on arenas](#always-on-arenas) (`passive` true, state `"PASSIVE"`, with their `places`).
 
 ### `arena.setTeam` `{sessionId, playerId, team}` / `arena.setColor` `{sessionId, playerId, color | clear}`
 A player's team (their spawn is kept), or a paint over their team's (`"#ffd700"`), for a flag
@@ -565,6 +569,24 @@ seconds (default 0). With `toZ` and `overS` it moves there over that many second
 
 ### `arena.respawn` `{sessionId, playerId}`
 Puts a player back on one of their spawn points.
+
+### `arena.spawnVehicle` `{sessionId, playerId, model, config?, place?, index?, pos?, dir?, color?, enter?}`
+→ `{playerId, vid, model}`
+
+An extra vehicle for a player, from the countdown on. Their own game spawns it, so the answer comes
+once it's there (or `failed` : their game doesn't have it or couldn't ; `timeout` : it never came).
+It goes at one of the arena's points (`place` and `index`, 1 by default), at `pos` (facing `dir`), or
+beside their car when neither is given.
+
+- `model` and `config` are the game's own names (`"pickup"`, `"d15_4wd_A"`) ; trailers and props too.
+- `enter: true` puts the player in it. `color` paints it.
+- It doesn't count in the player's vehicle limit in BeamJoy, but BeamMP's own `MaxCars`
+  (ServerConfig.toml) still applies. 4 per player at most.
+- They're gone when the round ends or their player leaves it. Until a player is in one, it doesn't
+  count for `ArenaReached`, `ArenaContact` or `ArenaBelow`.
+
+### `arena.removeVehicle` `{sessionId, playerId, vid}` / `arena.enterVehicle` `{sessionId, playerId, vid?}`
+Takes an extra vehicle away, or puts the player in it (without `vid` : back in their own car).
 
 ### `arena.end` `{sessionId, winners?, result?}`
 Ends the round : `winners` a list of team ids or player IDs, `result` the order you want
@@ -602,6 +624,7 @@ Names are display names, not permanent IDs: a guest can change their nickname.
 | `unknownMethod` | the method doesn't exist |
 | `badParams` | a param is missing or invalid; `message` says which |
 | `notFound` | the race doesn't exist |
+| `failed` | the player's game couldn't do it (`arena.spawnVehicle`) |
 | `internal` | something failed on BeamJoy's side (also logged in the server console) |
 | `refused` | the change can't be made now (`message` says why) |
 | `timeout` | from the helper: BeamJoy didn't answer |
@@ -651,6 +674,8 @@ Names are display names, not permanent IDs: a guest can change their nickname.
 | `ArenaReached` | `{playerId, place, index}` : a car came into a spot |
 | `ArenaContact` | `{a, b}` : two playing cars came within the type's `contactDistance` |
 | `ArenaBelow` | `{playerId, z, floor}` : a car stayed under the floor |
+| `ArenaMeasured` | `{playerId, place, index, seconds, distance, enterSpeed, exitSpeed, maxSpeed, averageSpeed, kmh, maxHeight?, air?, model}` : a car went through a spot of a place with [`measure`](#measuring) |
+| `ArenaPassive` | `{options, places}` : one of your [always-on arenas](#always-on-arenas) is on, or was edited |
 | `ArenaReset` | `{playerId, kind}` : a playing car reset |
 | `ArenaTimeUp` | `{}` : the round's time is up ; end it within 5 s or BeamJoy does |
 | `ArenaEnded` | `{reason, result?, winners?}` |
@@ -723,7 +748,7 @@ there. `example/BJRallycross/` enforces a joker lap on this.
 
 **`RacerReset`**: the racer recovered or reset during a phase, as their game reports it (once per
 reset, however it was done). `respawn` is the race's respawn rule (`"lastcheckpoint"`, `"all"`,
-`"inplace"`, `"flipupright"`, `"lastroad"`...), `lastGate` the last gate they went through, `penaltyMs` the time
+`"inplace"`, `"flipupright"`, `"lastroad"`, `"rapid"` : back to the start, a `RacerStarted` follows), `lastGate` the last gate they went through, `penaltyMs` the time
 penalty the race's own reset rule added (`holdS` : the seconds it holds them instead). Your
 penalties come on top (`race.penalize`).
 
@@ -1207,7 +1232,9 @@ BJ.onArena("Reached", function(d) --[[ d.sessionId, d.playerId, d.place, d.index
 
 - `places`: lists the builder fills, `kind` `"spawns"` (points with a direction) or `"spots"`
   (points with a `radius`, default 8). `team` ties a list to a team ; `min` / `max` points (spawns
-  default 1 / 64, spots 0 / 64). At least one spawns list. Up to 8 lists.
+  default 1 / 64, spots 0 / 64). At least one spawns list. Up to 8 lists. `measure: true` on
+  spots : see [Measuring](#measuring).
+- `passive`: `true` or `"only"`, see [Always-on arenas](#always-on-arenas).
 - `teams`: 2 to 4. Without `teamPick` BeamJoy deals players out evenly ; with it they pick in the
   lobby and BeamJoy fills in whoever didn't.
 - `options`: [race option](#race-options) controls, set per arena by the builder and per round by
@@ -1219,6 +1246,40 @@ BJ.onArena("Reached", function(d) --[[ d.sessionId, d.playerId, d.place, d.index
 
 Up to 4 types per plugin. A type that goes away (`BJ.removeArena`, your plugin stopping) ends its
 rounds ; its arenas are kept for when it comes back.
+
+Builders can also place props in any arena (ramps, barriers), as in a race. BeamJoy shows them to the
+round's players ; there's nothing to do for them.
+
+### Measuring
+
+A spots list with `measure = true` measures every car that goes through one of its spots, and tells
+you once it has left (and landed, when it left flying) :
+
+```lua
+places = { { id = "traps", label = "Speed traps", kind = "spots", measure = true, radius = 10 } }
+BJ.onArena("Measured", function(d) print(d.playerId, d.place, d.index, d.kmh) end)
+```
+
+- `maxSpeed`, `enterSpeed`, `exitSpeed`, `averageSpeed` in metres per second ; `kmh` is `maxSpeed` in km/h.
+- `seconds` and `distance`: spent and driven inside.
+- `maxHeight`: highest above the ground inside. `air`: the longest jump that was on inside, to its
+  landing, `{seconds, distance, maxHeight}`.
+
+It's measured by the player's own game, frame by frame, as `players.readings` is. BeamJoy only takes
+it when the server saw the car near that spot, but the numbers are the game's word. A reset in the
+middle drops the measure.
+
+### Always-on arenas
+
+A type with `passive = true` lets the builder switch an arena to always-on ; with `"only"` all of its
+arenas are, and it needs no spawns. There is no lobby, no round and no teams : every player driving
+around takes part, unless they're in another activity (a race, a delivery, a drift zone).
+
+You get `ArenaPassive` with a `sessionId` when one comes on, again when it's edited or your plugin
+restarts, and `ArenaEnded` (`reason` `"off"`) when it goes. In between, `ArenaReached` and
+`ArenaMeasured`. With that `sessionId`, `hud.message` and `gps.set` reach the players driving around
+now, and `markers.set` everyone, those who join later included (each sees them while driving
+around). The `arena.*` methods are for rounds only.
 
 **A round never hangs on you**: when nobody is still playing, or the time is up, BeamJoy ends the
 round 5 s later if you haven't. Players can always leave, and the starter or staff can cancel.

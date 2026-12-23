@@ -15,7 +15,7 @@ angular.module("beamjoy").component("bjMainRaces", {
         beamjoyRacePhases
     ) {
         const translate = $filter("translate");
-        this.RESPAWN_STRATEGIES = ["all", "norespawn", "lastcheckpoint", "inplace", "flipupright", "lastroad"];
+        this.RESPAWN_STRATEGIES = ["all", "norespawn", "lastcheckpoint", "inplace", "flipupright", "lastroad", "rapid"];
         // what a reset costs : the car held for the penalty, or the penalty added to the race time
         this.RESET_PENALTY_MODES = ["hold", "time"];
         // mirrors races.lua's PLACEMENT_MODES: how grid slots get assigned at countdown time
@@ -753,8 +753,10 @@ angular.module("beamjoy").component("bjMainRaces", {
             !!this.startOptions &&
             this.startOptions.vehicleRestrictionMode === "pool" &&
             !this.startOptions.vehicleRestrictionPoolPresetId;
+        this.typeLabel = (loopable) => translate(`beamjoy.raceInfo.${loopable ? "circuit" : "pointToPoint"}`);
         this.raceMeta = (race) =>
             [
+                this.typeLabel(race.loopable),
                 `${race.startPositions} ${translate("beamjoy.window.main.tabs.races.slots")}`,
                 this.formatDistance(race.distance),
                 `${translate("beamjoy.window.config.tabs.races.author")} ${race.author || translate("beamjoy.window.config.tabs.races.unknownAuthor")}`,

@@ -121,12 +121,12 @@ angular.module("beamjoy").component("bjRaceInfoLive", {
             });
 
             const leader = ordered[0];
-            const chips = [];
+            const chips = [{ text: translate(`beamjoy.raceInfo.${data.loopable ? "circuit" : "pointToPoint"}`) }];
             if (data.state === "FINISHED") chips.push({ text: translate("beamjoy.raceInfo.finished"), cls: "ok" });
             else if (laps > 1 && leader) {
                 const lap = Math.min(laps, leader.currentLap || 1);
                 chips.push({ text: lap >= laps ? translate("beamjoy.raceHud.finalLap") : fill("beamjoy.raceInfo.lapOf", { n: lap, total: laps }) });
-            } else if (laps <= 1) chips.push({ text: translate("beamjoy.raceInfo.pointToPoint") });
+            }
             if (sectors > 1) chips.push({ text: fill("beamjoy.raceInfo.sectorCount", { n: sectors }) });
             chips.push({ text: fill(ordered.length === 1 ? "beamjoy.raceInfo.racerCountOne" : "beamjoy.raceInfo.racerCount", { n: ordered.length }) });
             if (finishedCount > 0 && data.state !== "FINISHED") chips.push({ text: fill("beamjoy.raceInfo.finishedCount", { n: finishedCount }), flag: true });
