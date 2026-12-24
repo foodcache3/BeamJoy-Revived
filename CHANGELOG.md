@@ -8,11 +8,14 @@ the live server per the usual workflow: see each entry.
 
 ## [Unreleased]
 
-Server build 2521, client build 2809. Both sides change: deploy the server and `BJ.zip`, then
+Server build 2522, client build 2810. Both sides change: deploy the server and `BJ.zip`, then
 restart.
 
 ### Added
 
+- Config > Plugins, for owners: every plugin on beamjoy.net/plugins with a small picture, its
+  description, buttons to install, update or uninstall it, and its GitHub page. The buttons do the
+  same as `bj plugin` in the console, and take effect when the server restarts
 - Plugin arenas: server plugins can add game modes of their own (`BJ.arena`). They show in
   Activities > Arenas next to derby and hunter, with the same lobby, team picks, ready-up,
   countdown, spawns, team paint, HUD and results. Staff build their arenas per map in Config >

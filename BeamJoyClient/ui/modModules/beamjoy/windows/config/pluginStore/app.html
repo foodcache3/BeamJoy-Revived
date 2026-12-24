@@ -1,0 +1,172 @@
+<style>
+    .bj-pstore {
+        height: 100%;
+        overflow-y: auto;
+        padding: 0.25em 0.5em 1em;
+        color: #e8eaef;
+    }
+    .bj-pstore-top {
+        display: flex;
+        align-items: center;
+        gap: 1em;
+        padding-bottom: 0.6em;
+    }
+    .bj-pstore-top p {
+        flex: 1;
+        min-width: 0;
+        margin: 0;
+        color: #b3b8c4;
+    }
+    .bj-pstore .btn {
+        white-space: nowrap;
+    }
+    .bj-pstore-note {
+        margin: 0 0 0.6em;
+        padding: 0.45em 0.7em;
+        border-radius: 0.25em;
+        background: rgba(255, 255, 255, 0.07);
+    }
+    .bj-pstore-note.error {
+        background: rgba(200, 50, 40, 0.28);
+    }
+    .bj-pstore-row {
+        display: grid;
+        grid-template-columns: 8em minmax(0, 1fr) auto;
+        gap: 0.9em;
+        align-items: center;
+        padding: 0.65em 0;
+        border-top: 1px solid rgba(255, 255, 255, 0.1);
+    }
+    .bj-pstore-thumb {
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        width: 8em;
+        height: 4.5em;
+        overflow: hidden;
+        border-radius: 0.25em;
+        background: #262a34;
+        color: #ffb36b;
+        font-weight: 700;
+    }
+    .bj-pstore-thumb img {
+        width: 100%;
+        height: 100%;
+        object-fit: cover;
+    }
+    .bj-pstore-thumb span {
+        font-size: 1.6em;
+    }
+    .bj-pstore-head {
+        display: flex;
+        flex-wrap: wrap;
+        align-items: baseline;
+        gap: 0.15em 0.6em;
+    }
+    .bj-pstore-name {
+        font-size: 1.1em;
+        font-weight: 700;
+        overflow-wrap: anywhere;
+    }
+    .bj-pstore-by {
+        color: #a4aab8;
+        font-size: 0.9em;
+    }
+    .bj-pstore-tag {
+        padding: 0 0.5em;
+        border-radius: 0.25em;
+        background: rgba(255, 255, 255, 0.12);
+        font-size: 0.8em;
+        line-height: 1.6;
+    }
+    .bj-pstore-tag.on {
+        background: rgba(60, 160, 90, 0.4);
+    }
+    .bj-pstore-tag.restart {
+        background: rgba(230, 92, 0, 0.55);
+    }
+    .bj-pstore-desc {
+        margin: 0.2em 0 0;
+        color: #cfd3dc;
+        font-size: 0.92em;
+        line-height: 1.35;
+    }
+    .bj-pstore-msgs {
+        margin: 0.35em 0 0;
+        padding: 0;
+        list-style: none;
+        font-size: 0.88em;
+        color: #b9e3c5;
+        overflow-wrap: anywhere;
+    }
+    .bj-pstore-msgs .error {
+        color: #ff9d92;
+    }
+    .bj-pstore-actions {
+        display: flex;
+        flex-direction: column;
+        gap: 0.3em;
+        min-width: 8.5em;
+    }
+    .bj-pstore-actions .btn {
+        width: 100%;
+        justify-content: center;
+        margin: 0;
+    }
+</style>
+
+<div class="bj-pstore">
+    <div class="bj-pstore-top">
+        <p>{{$ctrl.T('intro')}}</p>
+        <button class="btn" ng-click="$ctrl.refresh()" ng-disabled="$ctrl.locked()">
+            {{$ctrl.T($ctrl.refreshing ? 'checking' : 'refresh')}}
+        </button>
+    </div>
+    <div class="bj-pstore-note error" ng-if="$ctrl.failed && !$ctrl.refreshing">{{$ctrl.T('failed')}}</div>
+    <div class="bj-pstore-note" ng-if="$ctrl.busy && !$ctrl.refreshing && !$ctrl.task.running">{{$ctrl.T('busy')}}</div>
+    <div class="d-flex justify-center" ng-if="!$ctrl.init || ($ctrl.refreshing && $ctrl.plugins.length === 0)">
+        <icon name="loading" style="height: 4em"></icon>
+    </div>
+    <div class="bj-pstore-note" ng-if="$ctrl.init && !$ctrl.refreshing && $ctrl.plugins.length === 0">{{$ctrl.T('empty')}}</div>
+
+    <div class="bj-pstore-row" ng-repeat="p in $ctrl.plugins track by p.id">
+        <div class="bj-pstore-thumb" aria-hidden="true">
+            <img ng-if="p.thumb && $ctrl.thumbs[p.thumb]" ng-src="{{$ctrl.thumbs[p.thumb]}}" alt="" />
+            <span ng-if="!(p.thumb && $ctrl.thumbs[p.thumb])">{{$ctrl.initials(p)}}</span>
+        </div>
+        <div>
+            <div class="bj-pstore-head">
+                <span class="bj-pstore-name">{{p.name}}</span>
+                <span class="bj-pstore-by" ng-if="p.author">{{$ctrl.T('by', {author: p.author})}}</span>
+                <span class="bj-pstore-tag on" ng-if="p.installed && p.managed">
+                    {{p.version ? $ctrl.T('installedVersion', {version: p.version}) : $ctrl.T('installed')}}
+                </span>
+                <span class="bj-pstore-tag" ng-if="p.installed && !p.managed" title="{{$ctrl.T('byHand.tooltip')}}">
+                    {{$ctrl.T('byHand')}}
+                </span>
+                <span class="bj-pstore-tag restart" ng-if="p.restart" title="{{$ctrl.T('restart.tooltip')}}">
+                    {{$ctrl.T('restart')}}
+                </span>
+            </div>
+            <p class="bj-pstore-desc">{{p.description || $ctrl.T('noDescription')}}</p>
+            <ul class="bj-pstore-msgs" ng-if="$ctrl.messagesOf(p).length > 0">
+                <li ng-repeat="m in $ctrl.messagesOf(p) track by $index" ng-class="{error: m.error}">{{m.text}}</li>
+            </ul>
+        </div>
+        <div class="bj-pstore-actions">
+            <button class="btn" ng-if="$ctrl.working(p)" ng-disabled="true">{{$ctrl.T('working.' + $ctrl.task.action)}}</button>
+            <button class="btn primary" ng-if="!$ctrl.working(p) && p.canUpdate" ng-disabled="$ctrl.locked()" ng-click="$ctrl.act('update', p)">
+                {{p.latest ? $ctrl.T('updateTo', {version: p.latest}) : $ctrl.T('update')}}
+            </button>
+            <button class="btn primary" ng-if="!$ctrl.working(p) && !p.installed && p.canInstall" ng-disabled="$ctrl.locked()" ng-click="$ctrl.act('install', p)">
+                {{$ctrl.T('install')}}
+            </button>
+            <button class="btn danger" ng-if="!$ctrl.working(p) && p.managed && (p.installed || !p.canInstall)" ng-disabled="$ctrl.locked()" ng-click="$ctrl.act('remove', p)">
+                {{$ctrl.T('remove')}}
+            </button>
+            <button class="btn" ng-if="p.repo" ng-click="$ctrl.openGithub(p)" title="{{$ctrl.T('github.tooltip')}}">
+                {{$ctrl.T('github')}}
+            </button>
+        </div>
+    </div>
+</div>

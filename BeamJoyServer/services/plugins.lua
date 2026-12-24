@@ -6,9 +6,9 @@
 --- need no network at all. Everything else comes from the list at beamjoy.net/plugins.json, which
 --- maps an id to a GitHub repository ; the plugin is taken from that repository's latest release.
 ---
---- Console only, deliberately : a server plugin runs with the server's full rights (see
---- api/README.md), so installing one is not something a permission edit should hand out. BeamJoy
---- does not review what a plugin does.
+--- The server console and the owners' Plugins tab (services/pluginStore.lua) only, deliberately : a
+--- server plugin runs with the server's full rights (see api/README.md), so installing one is not
+--- something a permission edit should hand out. BeamJoy does not review what a plugin does.
 ---
 --- The downloading, unpacking and the swap with a backup are all in services_jobs, shared with the
 --- updater : one job runs at a time, and the server thread never waits on it.
@@ -24,6 +24,16 @@ local M = {
     RESERVED = { BeamJoyServer = true, BeamJoyServerHooks = true, BeamJoyData = true },
     --- files in Resources/Client a plugin may never install over, lower case
     RESERVED_CLIENT = { ["bj.zip"] = true },
+
+    --- the last list beamjoy.net answered with (parseList)
+    ---@type table[]?
+    entries = nil,
+    --- normalized id -> its latest release's tag, as far as this server looked
+    ---@type table<string, string>
+    latest = {},
+    --- hears every message of the command running, when it came from the Plugins tab
+    ---@type fun(key: string, vars: table?, isError: boolean?)?
+    listener = nil,
 }
 
 -- MESSAGES ------------------------------------------------------------------------------------
@@ -34,6 +44,7 @@ local M = {
 local function reply(key, vars, isError)
     local text = services_lang.get(key):var(vars or {})
     if isError then LogWarn(text) else LogInfo(text) end
+    if M.listener then M.listener(key, vars, isError) end
 end
 
 -- IDS -----------------------------------------------------------------------------------------
@@ -93,7 +104,7 @@ M.installedFolder = installedFolder
 --- (a Cloudflare error page, a redirect, a newer format this BeamJoy doesn't know) ; a single
 --- entry that doesn't check out is skipped, so one bad line doesn't hide the rest
 ---@param data any already parsed : a table, or whatever the json reader made of the answer
----@return {id: string, name: string, author: string, repo: string?}[]?
+---@return {id: string, name: string, author: string, repo: string?, description: string?, thumbnail: string?}[]?
 local function parseList(data)
     if type(data) ~= "table" or data.version ~= 1 or type(data.plugins) ~= "table" then
         return nil
@@ -133,7 +144,15 @@ local function parseList(data)
             local key = id and normalizeId(id)
             if id and name and author and repoOk and installOk and not seen[key] then
                 seen[key] = true
-                out[#out + 1] = { id = id, name = name, author = author, repo = repo, install = install }
+                -- for the Plugins tab only : a wrong one is left out, the plugin still installs. The
+                -- picture is a path on beamjoy.net itself, never another site's address
+                local description = type(entry.description) == "string" and #entry.description <= 700 and
+                    entry.description:gsub("%c", " ") or nil
+                local thumbnail = type(entry.thumbnail) == "string" and #entry.thumbnail <= 200 and
+                    not entry.thumbnail:find("..", 1, true) and
+                    entry.thumbnail:match("^/[%w_%-][%w%._%-/]*%.webp$") or nil
+                out[#out + 1] = { id = id, name = name, author = author, repo = repo, install = install,
+                    description = description, thumbnail = thumbnail }
             end
         end
     end
@@ -161,7 +180,9 @@ local function fetchList(onDone)
         if file then file:close() end
         local ok, data = false, nil
         if type(raw) == "string" and #raw > 0 then ok, data = pcall(utils_json.parse, raw) end
-        onDone(ok and parseList(data) or nil)
+        local entries = ok and parseList(data) or nil
+        if entries then M.entries = entries end
+        onDone(entries)
     end })
 end
 M.fetchList = fetchList
@@ -175,6 +196,7 @@ local function findEntry(entries, key)
     end
     return nil
 end
+M.findEntry = findEntry
 
 -- A RELEASE'S PACKAGE -------------------------------------------------------------------------
 
@@ -855,6 +877,7 @@ local function installRemote(e, current)
         if not release then
             return reply("plugin.noAsset", { name = e.name }, true)
         end
+        M.latest[normalizeId(e.id)] = release.tag
         if current and current.version == release.tag then
             return reply("plugin.upToDate", { name = e.name, version = release.tag })
         end
@@ -994,7 +1017,8 @@ M.remove = remove
 -- COMMAND -------------------------------------------------------------------------------------
 
 ---@param args string[]
-local function command(args)
+---@param listener fun(key: string, vars: table?, isError: boolean?)? hears its messages too
+local function command(args, listener)
     local arg = args[1] and args[1]:lower()
     if arg ~= "list" and arg ~= "install" and arg ~= "update" and arg ~= "remove" then
         return reply("plugin.usage", nil, true)
@@ -1003,6 +1027,7 @@ local function command(args)
         return reply("plugin.usage", nil, true)
     end
     if services_jobs.busy() then return reply("plugin.busy", nil, true) end
+    M.listener = listener
     if arg == "list" then
         list()
     elseif arg == "install" then

@@ -56,7 +56,7 @@ local M = {
         "services_busLines", "services_busRuns", "services_dragStrips", "services_driftZones",
         "services_deliveryPoints", "services_deliveries", "services_lobbyInvites", "services_crews",
         "services_vehicleInteractions", "services_playerPursuit",
-        "services_identity", "services_discord", "services_jobs", "services_updater", "services_plugins", "services_api", "services_pluginOverlay", "services_pluginUi",
+        "services_identity", "services_discord", "services_jobs", "services_updater", "services_plugins", "services_pluginStore", "services_api", "services_pluginOverlay", "services_pluginUi",
         "services_pluginArenas", "services_pluginArenaGrid", "services_pluginArenaVehicles", "services_pluginArenaWatch",
         "services_pluginArenaPassive", "services_apiArenas",
         "services_pluginPages",

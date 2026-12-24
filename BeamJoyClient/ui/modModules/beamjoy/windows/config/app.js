@@ -13,6 +13,7 @@ await import(`/ui/modModules/beamjoy/windows/config/maps/app.js`);
 await import(`/ui/modModules/beamjoy/windows/config/core/app.js`);
 await import(`/ui/modModules/beamjoy/windows/config/database/app.js`);
 await import(`/ui/modModules/beamjoy/windows/config/plugins/app.js`);
+await import(`/ui/modModules/beamjoy/windows/config/pluginStore/app.js`);
 
 angular.module("beamjoy").component("bjConfig", {
     templateUrl: "/ui/modModules/beamjoy/windows/config/app.html",
@@ -164,6 +165,18 @@ angular.module("beamjoy").component("bjConfig", {
                 template: "<bj-config-database></bj-config-database>",
                 permissions: ["DatabasePlayers"],
             },
+            pluginStore: {
+                id: "pluginStore",
+                order: 12,
+                title: "beamjoy.window.config.tabs.pluginStore.title",
+                visible: false,
+                closable: false,
+                template: "<bj-config-plugin-store></bj-config-plugin-store>",
+                // the owner rank itself, whatever the permissions say : installing software on the
+                // server machine (the server checks it too, services/pluginStore.lua)
+                permissions: ["SetCore"],
+                ownerOnly: true,
+            },
         };
         this.tabs = [];
         const onTabListUpdated = () => {
@@ -203,7 +216,7 @@ angular.module("beamjoy").component("bjConfig", {
                             beamjoyStore.permissions.hasAnyPermission(
                                 null,
                                 ...v.permissions
-                            );
+                            ) && (!v.ownerOnly || beamjoyStore.players.self.group === "owner");
                         if (wasVisible !== this.tabsData[k].visible) {
                             tabListChanged = true;
                         }

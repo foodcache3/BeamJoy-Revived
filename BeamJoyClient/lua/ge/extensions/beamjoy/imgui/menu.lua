@@ -16,8 +16,8 @@ local M = {
 -- gc prevention
 local size, position
 
--- opens a fixed link of ours in the player's own browser, or copies it when the game can't
--- (only ever called with the constants above, never with text from a server or a plugin)
+-- opens a link in the player's own browser, or copies it when the game can't (only ever called with
+-- the constants above or a checked github.com repository, pluginUi.lua's openRepo)
 ---@param url string
 local function openLink(url)
     if type(openWebBrowser) == "function" and pcall(openWebBrowser, M.BNG_PROXY .. url) then
@@ -160,5 +160,6 @@ M.onInit = onInit
 M.onUpdate = onUpdate
 
 M.toggle = toggle
+M.openLink = openLink
 
 return M

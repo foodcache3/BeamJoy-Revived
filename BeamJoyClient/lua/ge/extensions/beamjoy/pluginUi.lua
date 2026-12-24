@@ -3,6 +3,9 @@
 --- config tabs, event formats (services/racePhases.lua), and tyre options for the pit menu
 --- (`tyres` : {key = "plugin:id", label, seconds?} each, racePits.lua). Kept here as they come and handed to the UI (cmps/pluginOptions) whenever they change
 --- or it asks ; a config tab's values only reach staff allowed to edit them, on request.
+---
+--- Also the owners' Plugins tab (windows/config/pluginStore) : what can be installed, its pictures and
+--- its buttons go straight between the UI and the server's services/pluginStore.lua.
 
 local M = {
     dependencies = { "beamjoy_communications", "beamjoy_communications_ui" },
@@ -39,7 +42,28 @@ local function onConfigValues(plugin, values, secrets)
         secrets = secrets or {} })
 end
 
+--- a plugin's repository in the player's browser. Only ever github.com : the server sends
+--- owner/repo, and anything that isn't just that opens nothing
+---@param repo any
+local function openRepo(repo)
+    if type(repo) ~= "string" or not repo:match("^[%w%-]+/[%w%.%-_]+$") then return end
+    beamjoy_imgui_menu.openLink("https://github.com/" .. repo)
+end
+
 local function onInit()
+    beamjoy_communications.addHandler("pluginStore", function(data)
+        beamjoy_communications_ui.send("BJPluginStore", data)
+    end)
+    beamjoy_communications.addHandler("pluginStoreThumb", function(id, data)
+        beamjoy_communications_ui.send("BJPluginStoreThumb", { id = id, data = data })
+    end)
+    beamjoy_communications_ui.addHandler("BJPluginStoreRequest", function(refresh)
+        beamjoy_communications.send("pluginStoreRequest", refresh == true)
+    end)
+    beamjoy_communications_ui.addHandler("BJPluginStoreAction", function(action, id)
+        beamjoy_communications.send("pluginStoreAction", action, id)
+    end)
+    beamjoy_communications_ui.addHandler("BJPluginStoreGithub", openRepo)
     beamjoy_communications.addHandler("sendCache", onCache)
     beamjoy_communications.addHandler("pluginUi", set)
     beamjoy_communications.addHandler("pluginConfigValues", onConfigValues)
