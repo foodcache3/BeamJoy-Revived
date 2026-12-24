@@ -221,9 +221,14 @@
         line-height: 1.4;
         color: #d8dbe2;
     }
+    /* a long translated key wraps inside its column instead of running over the text */
     .pd-help-row .pd-kbd {
         justify-self: start;
-        white-space: nowrap;
+        box-sizing: border-box;
+        max-width: 100%;
+        text-align: left;
+        line-height: 1.25;
+        overflow-wrap: break-word;
     }
     .pd-icon.pd-keep.on {
         background: rgba(230, 92, 0, 0.6);

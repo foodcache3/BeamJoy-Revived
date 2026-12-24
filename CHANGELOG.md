@@ -8,7 +8,7 @@ the live server per the usual workflow: see each entry.
 
 ## [Unreleased]
 
-Server build 2521, client build 2807. Both sides change: deploy the server and `BJ.zip`, then
+Server build 2521, client build 2809. Both sides change: deploy the server and `BJ.zip`, then
 restart.
 
 ### Added
@@ -81,6 +81,8 @@ restart.
 
 ### Fixed
 
+- Props drawer: in the controls card, a long translated key wraps in its own column instead of
+  running over the text beside it
 - Characters typed in the editors could disappear again as they were typed
 - The race info window called a one-lap circuit point to point
 - The game's own drift spots and drag strips no longer start during a delivery, a bus line, a race

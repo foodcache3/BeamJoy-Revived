@@ -296,10 +296,11 @@ end
 
 --- the current layout gets the game's gameplay containers it lacks
 local function ensureGameplayContainers()
+    -- before the lookup : one that gives nothing usable isn't tried again every second either
+    layoutChanged = false
     local layouts = extensions.ui_appLayouts
     local layout = layouts and layouts.getCurrentLayout and layouts.getCurrentLayout()
     if type(layout) ~= "table" or type(layout.filename) ~= "string" or type(layout.apps) ~= "table" then return end
-    layoutChanged = false
     if containersTried[layout.filename] then return end
     containersTried[layout.filename] = true
     local added = {}
