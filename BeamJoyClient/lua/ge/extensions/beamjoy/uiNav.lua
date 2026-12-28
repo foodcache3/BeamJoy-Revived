@@ -18,6 +18,9 @@
 --- and face buttons).
 
 local M = {
+    dependencies = { "beamjoy_communications_ui" },
+    -- Settings > Vehicle > Controller menu navigation
+    padEnabled = true,
     -- pad : up/down/left/right = d-pad (and left stick), select = A, back = B, cui_action_2 = X,
     -- cui_context = Y (settings/inputmaps/xidevice.json)
     ACTIONS = {
@@ -89,6 +92,7 @@ end
 ---@param extraActions string[]? on top of the base ones (e.g. M.TAB_ACTIONS)
 ---@param baseActions string[]? instead of M.ACTIONS (e.g. M.DPAD_ACTIONS)
 local function acquire(owner, extraActions, baseActions)
+    if not M.padEnabled then return end
     local actions = {}
     for _, a in ipairs(baseActions or M.ACTIONS) do table.insert(actions, a) end
     for _, a in ipairs(extraActions or {}) do table.insert(actions, a) end
@@ -138,6 +142,30 @@ local function onMenuToggled(show)
     M.gameMenu = show == true
 end
 
+local function sendSettingsToUI()
+    beamjoy_communications_ui.send("BJUserSettings", {
+        controller = { menuNav = M.padEnabled },
+    })
+end
+
+local function onInit()
+    M.padEnabled = localStorage.get(localStorage.GLOBAL_VALUES.PAD_MENU_NAV) ~= false
+    beamjoy_communications_ui.addHandler("BJRequestVehicleSettings", sendSettingsToUI)
+    beamjoy_communications_ui.addHandler("BJUserSettings", function(newSettings)
+        local c = type(newSettings) == "table" and newSettings.controller
+        if type(c) ~= "table" or type(c.menuNav) ~= "boolean" or c.menuNav == M.padEnabled then
+            return
+        end
+        M.padEnabled = c.menuNav
+        localStorage.set(localStorage.GLOBAL_VALUES.PAD_MENU_NAV, M.padEnabled)
+        -- hand back anything already held
+        if not M.padEnabled then
+            for owner in pairs(M.owners) do release(owner) end
+        end
+    end)
+end
+
+M.onInit = onInit
 M.acquire = acquire
 M.release = release
 M.isAcquired = isAcquired

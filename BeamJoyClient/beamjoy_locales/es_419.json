@@ -1025,6 +1025,8 @@
     "beamjoy.window.main.tabs.settings.sections.vehicle.lockVehicles.tooltip": "Otros jugadores pueden abrir tus puertas y usar los botones de tu auto, igual que tú puedes usar los de ellos. Activa esto para detener a todos menos a tu tripulación.",
     "beamjoy.window.main.tabs.settings.sections.vehicle.forceDriverSeat": "Toma siempre el asiento del conductor",
     "beamjoy.window.main.tabs.settings.sections.vehicle.forceDriverSeat.tooltip": "Te vuelven a poner en el asiento del conductor de tu propio auto cada vez que termines en otro. Off: te sientas donde te subiste, incluyendo un asiento del copiloto que elegiste tú mismo. Solo afecta tus propios autos, nunca un asiento que tomes en el de otra persona.",
+    "beamjoy.window.main.tabs.settings.sections.vehicle.padMenuNav": "Controller menu navigation",
+    "beamjoy.window.main.tabs.settings.sections.vehicle.padMenuNav.tooltip": "Let your controller drive BeamJoy menus. Off: use the mouse.",
     "beamjoy.window.main.tabs.settings.sections.vehicle.allowChases": "Persecuciones policiales",
     "beamjoy.window.main.tabs.settings.sections.vehicle.allowChases.tooltip": "Participa en persecuciones policiales de exploración libre: los jugadores de policía pueden perseguirte cuando rompes la ley cerca de ellos, y tú puedes perseguirte desde un auto de policía. Apagado: nada de persecuciones.",
     "beamjoy.window.main.tabs.settings.sections.vehicle.automaticLights": "Luces automáticas",

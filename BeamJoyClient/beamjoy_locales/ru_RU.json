@@ -1025,6 +1025,8 @@
     "beamjoy.window.main.tabs.settings.sections.vehicle.lockVehicles.tooltip": "Другие игроки могут открыть ваши двери и использовать кнопки вашей машины, как вы можете использовать их. Включите это, чтобы остановить всех, кроме вашей команды.",
     "beamjoy.window.main.tabs.settings.sections.vehicle.forceDriverSeat": "Всегда садитесь за руль",
     "beamjoy.window.main.tabs.settings.sections.vehicle.forceDriverSeat.tooltip": "Ставьте вас обратно на водительское место в своей машине, когда вы оказываетесь в другой. Выключено: вы садитесь там, где сели, включая пассажирское сиденье, которое выбрали сами. Это влияет только на ваши собственные машины, никогда не на место, которое вы занимаете в чужом.",
+    "beamjoy.window.main.tabs.settings.sections.vehicle.padMenuNav": "Controller menu navigation",
+    "beamjoy.window.main.tabs.settings.sections.vehicle.padMenuNav.tooltip": "Let your controller drive BeamJoy menus. Off: use the mouse.",
     "beamjoy.window.main.tabs.settings.sections.vehicle.allowChases": "Полицейские погони",
     "beamjoy.window.main.tabs.settings.sections.vehicle.allowChases.tooltip": "Участвуйте в погоне с полицией на свободном ходе: игроки могут преследовать вас, если вы нарушаете закон рядом с ними, а вы можете преследовать это из полицейской машины. Выключено: погони не будет.",
     "beamjoy.window.main.tabs.settings.sections.vehicle.automaticLights": "Автоматические фары",

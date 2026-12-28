@@ -55,6 +55,10 @@ local M = {
         -- Settings > Races > the game's own checkpoint and countdown sounds (beamjoy/races.lua's
         -- playSound). Off by default, per direct request : a sound nobody asked for is worse than
         -- no sound, and the race HUD already says everything these say
+        PAD_MENU_NAV = {
+            key = "beamjoy.controller.menu_nav",
+            default = true,
+        },
         RACE_SOUNDS = {
             key = "beamjoy.races.sounds",
             default = false,

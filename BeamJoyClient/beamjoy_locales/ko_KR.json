@@ -1025,6 +1025,8 @@
     "beamjoy.window.main.tabs.settings.sections.vehicle.lockVehicles.tooltip": "다른 플레이어들은 당신의 문을 열고 당신의 차 버튼을 사용할 수 있는데, 당신도 그들의 버튼을 사용할 수 있습니다. 이 기능을 켜면 당신의 팀을 제외한 모두를 멈추게 됩니다.",
     "beamjoy.window.main.tabs.settings.sections.vehicle.forceDriverSeat": "항상 운전석에 앉아",
     "beamjoy.window.main.tabs.settings.sections.vehicle.forceDriverSeat.tooltip": "다른 차에 앉게 되면, 다시 자신의 차의 운전석에 앉게 하세요. 꺼짐: 타는 곳, 심지어 직접 선택한 조수석까지 그대로 앉게 됩니다. 이 영향은 오직 자신의 차에만 영향을 미치고, 남의 차에 앉는 자리에는 전혀 영향을 주지 않습니다.",
+    "beamjoy.window.main.tabs.settings.sections.vehicle.padMenuNav": "Controller menu navigation",
+    "beamjoy.window.main.tabs.settings.sections.vehicle.padMenuNav.tooltip": "Let your controller drive BeamJoy menus. Off: use the mouse.",
     "beamjoy.window.main.tabs.settings.sections.vehicle.allowChases": "경찰 추격",
     "beamjoy.window.main.tabs.settings.sections.vehicle.allowChases.tooltip": "자유 이동 경찰 추격에 참여하세요: 경찰 플레이어가 근처에서 법을 어기면 쫓을 수 있고, 경찰차에서도 쫓을 수 있습니다. 꺼짐: 추격 금지.",
     "beamjoy.window.main.tabs.settings.sections.vehicle.automaticLights": "자동 라이트",

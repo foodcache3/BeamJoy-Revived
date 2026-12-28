@@ -175,6 +175,18 @@
     </tr>
     <tr>
         <td>
+            <span title="{{ 'beamjoy.window.main.tabs.settings.sections.vehicle.padMenuNav.tooltip' | translate }}">
+                {{ "beamjoy.window.main.tabs.settings.sections.vehicle.padMenuNav" | translate }}
+            </span>
+        </td>
+        <td>
+            <div class="d-flex align-center w-fitcontent">
+                <bj-toggle ng-model="$ctrl.settings.controller.menuNav"></bj-toggle>
+            </div>
+        </td>
+    </tr>
+    <tr>
+        <td>
             <span title="{{ 'beamjoy.window.main.tabs.settings.sections.vehicle.allowChases.tooltip' | translate }}">
                 {{ "beamjoy.window.main.tabs.settings.sections.vehicle.allowChases" | translate }}
             </span>

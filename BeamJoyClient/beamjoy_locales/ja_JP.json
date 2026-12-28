@@ -1025,6 +1025,8 @@
     "beamjoy.window.main.tabs.settings.sections.vehicle.lockVehicles.tooltip": "他のプレイヤーはあなたの車のドアを開けて、あなたの車のボタンを使えます。あなたも彼らのボタンを使えます。これをオンにすると、クルー以外の全員を止められます。",
     "beamjoy.window.main.tabs.settings.sections.vehicle.forceDriverSeat": "常に運転席に座ること",
     "beamjoy.window.main.tabs.settings.sections.vehicle.forceDriverSeat.tooltip": "別の車に座ることになったら、自分の車の運転席に戻してくれます。オフ:乗った場所、自分で選んだ助手席も含めて、そのまま座ります。自分の車にのみ影響し、他人の座席には影響しません。",
+    "beamjoy.window.main.tabs.settings.sections.vehicle.padMenuNav": "Controller menu navigation",
+    "beamjoy.window.main.tabs.settings.sections.vehicle.padMenuNav.tooltip": "Let your controller drive BeamJoy menus. Off: use the mouse.",
     "beamjoy.window.main.tabs.settings.sections.vehicle.allowChases": "警察の追跡",
     "beamjoy.window.main.tabs.settings.sections.vehicle.allowChases.tooltip": "フリーローム警察チェイスに参加しましょう:警察プレイヤーは近くで違法行為をすると追いかけられ、パトカーから追いかけられます。オフ:チェイスなし。",
     "beamjoy.window.main.tabs.settings.sections.vehicle.automaticLights": "自動ライト",

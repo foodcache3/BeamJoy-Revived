@@ -1025,6 +1025,8 @@
     "beamjoy.window.main.tabs.settings.sections.vehicle.lockVehicles.tooltip": "Andere Spieler können deine Türen öffnen und die Knöpfe deines Autos benutzen, so wie du ihre. Schalte das ein, um alle außer deiner Crew zu stoppen.",
     "beamjoy.window.main.tabs.settings.sections.vehicle.forceDriverSeat": "Nehmen Sie immer den Fahrersitz",
     "beamjoy.window.main.tabs.settings.sections.vehicle.forceDriverSeat.tooltip": "Sie setzen Sie jedes Mal wieder auf den Fahrersitz Ihres eigenen Autos, wenn Sie in einem anderen sitzen. Aus: Sie sitzen dorthin, wo Sie eingestiegen sind, einschließlich eines Beifahrersitzes, den Sie selbst gewählt haben. Betrifft nur Ihre eigenen Autos, niemals einen Platz, den Sie in dem von jemand anderem nehmen.",
+    "beamjoy.window.main.tabs.settings.sections.vehicle.padMenuNav": "Controller menu navigation",
+    "beamjoy.window.main.tabs.settings.sections.vehicle.padMenuNav.tooltip": "Let your controller drive BeamJoy menus. Off: use the mouse.",
     "beamjoy.window.main.tabs.settings.sections.vehicle.allowChases": "Polizeiverfolgungen",
     "beamjoy.window.main.tabs.settings.sections.vehicle.allowChases.tooltip": "Nimm an Freeroam-Polizeiverfolgungsjagden teil: Polizeispieler können dich verfolgen, wenn du in ihrer Nähe das Gesetz brichst, und du kannst von einem Polizeiauto aus jagen. Aus: keine Verfolgungsjagden.",
     "beamjoy.window.main.tabs.settings.sections.vehicle.automaticLights": "Automatisches Licht",
