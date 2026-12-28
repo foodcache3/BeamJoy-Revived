@@ -32,6 +32,9 @@ const M = {
         races: {
             sounds: false,
         },
+        controller: {
+            menuNav: true,
+        },
         nametags: {
             hideNameTags: false,
             nameTagFadeEnabled: true,

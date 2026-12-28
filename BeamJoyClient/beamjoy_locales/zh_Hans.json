@@ -1025,6 +1025,8 @@
     "beamjoy.window.main.tabs.settings.sections.vehicle.lockVehicles.tooltip": "其他玩家可以打开你的车门，使用你车的按钮，就像你能打开他们的一样。开启这个功能，阻止除了你的团队以外的所有人。",
     "beamjoy.window.main.tabs.settings.sections.vehicle.forceDriverSeat": "永远坐上驾驶座",
     "beamjoy.window.main.tabs.settings.sections.vehicle.forceDriverSeat.tooltip": "每当你坐上另一辆车时，就把你重新安排回自己车的驾驶座。关掉：你坐进去的座位，包括你自己选的副驾驶座。只影响你自己的车，不会影响你坐到别人车里的座位。",
+    "beamjoy.window.main.tabs.settings.sections.vehicle.padMenuNav": "Controller menu navigation",
+    "beamjoy.window.main.tabs.settings.sections.vehicle.padMenuNav.tooltip": "Let your controller drive BeamJoy menus. Off: use the mouse.",
     "beamjoy.window.main.tabs.settings.sections.vehicle.allowChases": "警车追逐",
     "beamjoy.window.main.tabs.settings.sections.vehicle.allowChases.tooltip": "参与自由漫游的警察追逐：当你在他们附近违法时，警察玩家可以追赶你，也可以从警车上追赶。关闭：不允许追逐。",
     "beamjoy.window.main.tabs.settings.sections.vehicle.automaticLights": "自动灯光",
